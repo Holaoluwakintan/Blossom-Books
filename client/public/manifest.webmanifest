@@ -1,0 +1,1 @@
+{"name": "Blossom Books", "short_name": "Blossom Books", "start_url": "/", "display": "standalone", "background_color": "#0b0a0c", "theme_color": "#0b0a0c", "description": "Read and write stories that bloom.", "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}

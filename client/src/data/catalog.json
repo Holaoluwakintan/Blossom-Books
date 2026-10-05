@@ -1,0 +1,905 @@
+{
+"authors": [
+{
+"id": 1,
+"name": "Adaeze Okonkwo",
+"handle": "adaeze",
+"location": "Jos, Plateau",
+"bio": "Teacher turned novelist. I write about small towns, big faith and the letters we never send.",
+"hue": 340,
+"followers": 2840
+},
+{
+"id": 2,
+"name": "Tolu Adebayo",
+"handle": "toluwrites",
+"location": "Ibadan, Oyo",
+"bio": "Short stories from the buka, the bus stop and the back pew. Ibadan forever.",
+"hue": 20,
+"followers": 1410
+},
+{
+"id": 3,
+"name": "Ruth Abiodun",
+"handle": "ruthabiodun",
+"location": "Abuja",
+"bio": "Devotional writer and mother of three. Morning pages, strong tea, the Psalms.",
+"hue": 200,
+"followers": 5120
+},
+{
+"id": 4,
+"name": "Chidi Nwosu",
+"handle": "chidinwosu",
+"location": "Lagos",
+"bio": "Ex-journalist. Lagos is the best crime writer I know; I just take notes.",
+"hue": 260,
+"followers": 3380
+},
+{
+"id": 5,
+"name": "Halima Bello",
+"handle": "halimabello",
+"location": "Kano",
+"bio": "Folklore, cloth and memory. I grew up on my grandmother's stories under the neem tree.",
+"hue": 45,
+"followers": 960
+},
+{
+"id": 6,
+"name": "Kofi Mensah",
+"handle": "kofimensah",
+"location": "Accra, Ghana",
+"bio": "Poet. Choir tenor. Writing psalms for people who take the trotro to church.",
+"hue": 160,
+"followers": 740
+},
+{
+"id": 7,
+"name": "Ifeoma Daniels",
+"handle": "ifeomad",
+"location": "Port Harcourt, Rivers",
+"bio": "Clean romance with Nigerian heart. Weddings, choirs and second chances.",
+"hue": 320,
+"followers": 2960
+},
+{
+"id": 8,
+"name": "Nneka Obi",
+"handle": "nnekaobi",
+"location": "Enugu",
+"bio": "Young adult stories for the ones writing exams and dreaming bigger than their street.",
+"hue": 280,
+"followers": 1890
+},
+{
+"id": 9,
+"name": "Bayo Ogunleye",
+"handle": "bayoogun",
+"location": "Abeokuta, Ogun",
+"bio": "Essays on fathers, farms and faith. Retired engineer, full-time grandfather.",
+"hue": 100,
+"followers": 520
+}
+],
+"books": [
+{
+"id": 101,
+"slug": "where-the-harmattan-goes",
+"title": "Where the Harmattan Goes",
+"subtitle": "A novel in letters",
+"description": "When twenty-four-year-old Chiamaka is posted for her youth service year to a dusty village school outside Jos, she starts writing letters to her father, a quiet Anglican pastor in Onitsha. She means to complain. Instead, between harmattan mornings, a stubborn headmaster and a girl who reads under the streetlight, she finds the letters becoming prayers, and the questions she never asked at home finally getting answers.",
+"category": "Christian Fiction",
+"cover": "/art/cover-where-the-harmattan-goes",
+"authorId": 1,
+"authorName": "Adaeze Okonkwo",
+"daysAgo": 3,
+"reads": 14820,
+"rating": 4.8,
+"ratingCount": 214,
+"complete": false,
+"tags": [
+"faith",
+"letters",
+"NYSC"
+],
+"chapters": [
+{
+"title": "The Posting",
+"words": 868,
+"likes": 1343
+},
+{
+"title": "Dust on Everything",
+"words": 852,
+"likes": 763
+},
+{
+"title": "What Mama Never Said",
+"words": 958,
+"likes": 407
+},
+{
+"title": "The Night of the Rain",
+"words": 923,
+"likes": 233
+}
+],
+"createdDaysAgo": 25
+},
+{
+"id": 102,
+"slug": "salt-and-palm-oil",
+"title": "Salt & Palm Oil",
+"subtitle": "Stories from Mama Ronke's buka",
+"description": "Everyone in Bodija eventually eats at Mama Ronke's. A retired soldier who orders the same plate every day for nine years. A bus conductor who cannot pay. A family that only comes on Sundays. Three linked stories about appetite, pride and the grace that arrives in a plastic plate.",
+"category": "Short Stories",
+"cover": "/art/cover-salt-and-palm-oil",
+"authorId": 2,
+"authorName": "Tolu Adebayo",
+"daysAgo": 6,
+"reads": 9640,
+"rating": 4.7,
+"ratingCount": 133,
+"complete": true,
+"tags": [
+"Ibadan",
+"food",
+"linked stories"
+],
+"chapters": [
+{
+"title": "The Regular",
+"words": 934,
+"likes": 887
+},
+{
+"title": "Credit",
+"words": 998,
+"likes": 478
+},
+{
+"title": "Sunday Rice",
+"words": 994,
+"likes": 264
+}
+],
+"createdDaysAgo": 24
+},
+{
+"id": 103,
+"slug": "still-waters-at-dawn",
+"title": "Still Waters at Dawn",
+"subtitle": "Morning devotions from the Psalms",
+"description": "Short morning devotions for busy people: a psalm, a story from an ordinary Abuja morning, and a prayer you can pray before the generator goes off. Written for the mother in traffic, the student before an exam and anyone who needs ten quiet minutes with God.",
+"category": "Devotional",
+"cover": "/art/cover-still-waters-at-dawn",
+"authorId": 3,
+"authorName": "Ruth Abiodun",
+"daysAgo": 1,
+"reads": 21310,
+"rating": 4.9,
+"ratingCount": 402,
+"complete": true,
+"tags": [
+"Psalms",
+"morning",
+"prayer"
+],
+"chapters": [
+{
+"title": "Day 1: He Leads Me Beside Still Waters",
+"words": 567,
+"likes": 1943
+},
+{
+"title": "Day 2: Why Are You Downcast, O My Soul?",
+"words": 591,
+"likes": 1071
+},
+{
+"title": "Day 3: Teach Us to Number Our Days",
+"words": 598,
+"likes": 583
+}
+],
+"createdDaysAgo": 19
+},
+{
+"id": 104,
+"slug": "the-ninth-bridge",
+"title": "The Ninth Bridge",
+"subtitle": "A Lagos mystery",
+"description": "A city engineer vanishes from his car in the middle of Third Mainland Bridge, engine still running. Disgraced reporter Ngozi Eze has one week to find out why before the story, and the truth, disappear under the lagoon. A tense, rain-soaked Lagos thriller about integrity in a city that sells everything.",
+"category": "Mystery & Thriller",
+"cover": "/art/cover-the-ninth-bridge",
+"authorId": 4,
+"authorName": "Chidi Nwosu",
+"daysAgo": 2,
+"reads": 18950,
+"rating": 4.7,
+"ratingCount": 287,
+"complete": false,
+"tags": [
+"Lagos",
+"journalism",
+"suspense"
+],
+"chapters": [
+{
+"title": "Third Mainland, 4:12 a.m.",
+"words": 961,
+"likes": 1716
+},
+{
+"title": "The Man in the Agbada",
+"words": 992,
+"likes": 956
+},
+{
+"title": "Ebute Metta",
+"words": 962,
+"likes": 516
+}
+],
+"createdDaysAgo": 20
+},
+{
+"id": 105,
+"slug": "the-weaver-of-kano",
+"title": "The Weaver of Kano",
+"subtitle": "",
+"description": "In old Kano, where the indigo dye pits are older than memory, twelve-year-old Zainab discovers that her grandmother's loom can weave remembered things into cloth. When the city starts forgetting its own stories, Zainab must learn what a single thread can hold. A warm, luminous fable about memory, family and courage.",
+"category": "Fantasy & Folklore",
+"cover": "/art/cover-the-weaver-of-kano",
+"authorId": 5,
+"authorName": "Halima Bello",
+"daysAgo": 9,
+"reads": 7420,
+"rating": 4.8,
+"ratingCount": 96,
+"complete": false,
+"tags": [
+"Kano",
+"family",
+"magic"
+],
+"chapters": [
+{
+"title": "The Loom Under the Neem Tree",
+"words": 979,
+"likes": 696
+},
+{
+"title": "Thread of Indigo",
+"words": 999,
+"likes": 383
+},
+{
+"title": "The Market of Forgotten Things",
+"words": 999,
+"likes": 208
+}
+],
+"createdDaysAgo": 27
+},
+{
+"id": 106,
+"slug": "letters-to-zion",
+"title": "Letters to Zion",
+"subtitle": "Poems",
+"description": "Poems written on the trotro, in choir practice and on the beach after Sunday service. Kofi Mensah writes psalms for ordinary West African life: the joy, the exhaustion, the doubt and the stubborn hope.",
+"category": "Poetry",
+"cover": "/art/cover-letters-to-zion",
+"authorId": 6,
+"authorName": "Kofi Mensah",
+"daysAgo": 12,
+"reads": 5210,
+"rating": 4.8,
+"ratingCount": 71,
+"complete": true,
+"tags": [
+"Accra",
+"worship",
+"psalms"
+],
+"chapters": [
+{
+"title": "Trotro Psalms",
+"words": 273,
+"likes": 469
+},
+{
+"title": "Choir Practice",
+"words": 249,
+"likes": 259
+},
+{
+"title": "Benediction at Labadi",
+"words": 242,
+"likes": 154
+}
+],
+"createdDaysAgo": 30
+},
+{
+"id": 107,
+"slug": "second-service",
+"title": "Second Service",
+"subtitle": "",
+"description": "Ebiere has led the choir at Grace Assembly Port Harcourt for six years and has never once missed a note. Then the church hires Tamuno, a sound engineer with a laptop full of afrobeats and opinions about her mic technique. A warm, funny, clean romance about pride, music and making room for someone new.",
+"category": "Romance",
+"cover": "/art/cover-second-service",
+"authorId": 7,
+"authorName": "Ifeoma Daniels",
+"daysAgo": 1,
+"reads": 16480,
+"rating": 4.6,
+"ratingCount": 251,
+"complete": true,
+"tags": [
+"clean romance",
+"choir",
+"Port Harcourt"
+],
+"chapters": [
+{
+"title": "The New Sound Engineer",
+"words": 925,
+"likes": 1496
+},
+{
+"title": "Feedback",
+"words": 999,
+"likes": 817
+},
+{
+"title": "Harmony",
+"words": 995,
+"likes": 455
+}
+],
+"createdDaysAgo": 19
+},
+{
+"id": 108,
+"slug": "the-scholarship",
+"title": "The Scholarship",
+"subtitle": "",
+"description": "Adanna has ninety-seven days to pass JAMB with the score that wins her the only scholarship that can get her out of her mother's provision shop and into medical school. Then her best friend gets an offer to cheat. A heartfelt young adult novel set in Enugu about ambition, friendship and choosing who you will be.",
+"category": "Young Adult",
+"cover": "/art/cover-the-scholarship",
+"authorId": 8,
+"authorName": "Nneka Obi",
+"daysAgo": 4,
+"reads": 11870,
+"rating": 4.9,
+"ratingCount": 188,
+"complete": false,
+"tags": [
+"JAMB",
+"friendship",
+"Enugu"
+],
+"chapters": [
+{
+"title": "Ninety-Seven Days to JAMB",
+"words": 891,
+"likes": 1070
+},
+{
+"title": "The Girl at the Cyber Cafe",
+"words": 939,
+"likes": 604
+},
+{
+"title": "Results",
+"words": 916,
+"likes": 336
+}
+],
+"createdDaysAgo": 22
+},
+{
+"id": 109,
+"slug": "my-fathers-farm",
+"title": "My Father's Farm",
+"subtitle": "Essays on fathers, land and faith",
+"description": "A retired engineer returns to the cassava farm outside Abeokuta that his father worked for fifty years. In clear, tender essays, Bayo Ogunleye reckons with a quiet man's faith, a radio that only played the news and the inheritance that was never written in a will.",
+"category": "Memoir & Essays",
+"cover": "/art/cover-my-fathers-farm",
+"authorId": 9,
+"authorName": "Bayo Ogunleye",
+"daysAgo": 15,
+"reads": 4380,
+"rating": 4.8,
+"ratingCount": 58,
+"complete": true,
+"tags": [
+"fathers",
+"farming",
+"faith"
+],
+"chapters": [
+{
+"title": "Cassava Does Not Hurry",
+"words": 996,
+"likes": 395
+},
+{
+"title": "The Radio",
+"words": 937,
+"likes": 242
+},
+{
+"title": "What He Left Me",
+"words": 959,
+"likes": 137
+}
+],
+"createdDaysAgo": 33
+},
+{
+"id": 110,
+"slug": "the-lighthouse-keepers-daughter",
+"title": "The Lighthouse Keeper's Daughter",
+"subtitle": "",
+"description": "Badagry, 1959. On the eve of independence, Comfort Adeyemi keeps her late father's lamp burning on a lonely stretch of the Lagos coast. When a mission boat wrecks on the bar, the strangers she pulls from the surf carry news that will change her family, and her country, forever.",
+"category": "Historical",
+"cover": "/art/cover-the-lighthouse-keepers-daughter",
+"authorId": 1,
+"authorName": "Adaeze Okonkwo",
+"daysAgo": 0,
+"reads": 3920,
+"rating": 4.6,
+"ratingCount": 41,
+"complete": false,
+"tags": [
+"1959",
+"Badagry",
+"independence"
+],
+"chapters": [
+{
+"title": "Badagry, 1959",
+"words": 968,
+"likes": 355
+},
+{
+"title": "The Mission Boat",
+"words": 996,
+"likes": 224
+}
+],
+"createdDaysAgo": 14
+}
+],
+"reviews": {
+"where-the-harmattan-goes": [
+{
+"userName": "Chinedu U.",
+"hue": 120,
+"rating": 5,
+"body": "I read this on the BRT and missed my stop. The letters to her father made me call my own dad.",
+"daysAgo": 1
+},
+{
+"userName": "Kemi Balogun",
+"hue": 15,
+"rating": 5,
+"body": "Quiet, honest, and the harmattan descriptions are perfect. Jos in a book at last.",
+"daysAgo": 4
+},
+{
+"userName": "Tobi Adewale",
+"hue": 180,
+"rating": 4,
+"body": "Slow start but chapter three broke my heart in the best way.",
+"daysAgo": 7
+}
+],
+"salt-and-palm-oil": [
+{
+"userName": "Kemi Balogun",
+"hue": 15,
+"rating": 5,
+"body": "Ibadan on every page. The soldier and his same plate for nine years. Ah.",
+"daysAgo": 1
+},
+{
+"userName": "Tobi Adewale",
+"hue": 180,
+"rating": 5,
+"body": "Funny and tender. Mama Ronke deserves a whole series.",
+"daysAgo": 4
+},
+{
+"userName": "Ifeanyi O.",
+"hue": 210,
+"rating": 4,
+"body": "Short, sweet, made me hungry for amala at midnight.",
+"daysAgo": 7
+}
+],
+"still-waters-at-dawn": [
+{
+"userName": "Grace I.",
+"hue": 280,
+"rating": 5,
+"body": "My 5:30 a.m. companion this month. Short enough to read before the school run.",
+"daysAgo": 1
+},
+{
+"userName": "Zainab M.",
+"hue": 40,
+"rating": 5,
+"body": "The prayers at the end of each day are simple and real. Thank you, Ma.",
+"daysAgo": 4
+}
+],
+"the-ninth-bridge": [
+{
+"userName": "Esther K.",
+"hue": 350,
+"rating": 5,
+"body": "Finally a Lagos thriller that feels like Lagos. Couldn't stop.",
+"daysAgo": 1
+},
+{
+"userName": "Temi A.",
+"hue": 330,
+"rating": 4,
+"body": "Ngozi is a fantastic lead. Need chapter four yesterday.",
+"daysAgo": 4
+},
+{
+"userName": "Amarachi N.",
+"hue": 300,
+"rating": 5,
+"body": "The rain, the danfo driver, that phone call. Chills.",
+"daysAgo": 7
+}
+],
+"the-weaver-of-kano": [
+{
+"userName": "Ifeanyi O.",
+"hue": 210,
+"rating": 5,
+"body": "Read it aloud to my daughter. She asked for 'the indigo girl' every night.",
+"daysAgo": 1
+},
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"rating": 5,
+"body": "Magical and warm. The dye pits scene is gorgeous.",
+"daysAgo": 4
+}
+],
+"letters-to-zion": [
+{
+"userName": "Daniel E.",
+"hue": 250,
+"rating": 5,
+"body": "Trotro Psalms is the truest poem I've read this year.",
+"daysAgo": 1
+},
+{
+"userName": "Grace I.",
+"hue": 280,
+"rating": 4,
+"body": "Beautiful. I want this printed and on my bedside table.",
+"daysAgo": 4
+}
+],
+"second-service": [
+{
+"userName": "Zainab M.",
+"hue": 40,
+"rating": 5,
+"body": "Clean, funny, swoony. Every choir has an Ebiere!",
+"daysAgo": 1
+},
+{
+"userName": "Esther K.",
+"hue": 350,
+"rating": 5,
+"body": "The sound check scene had me laughing out loud in church car park.",
+"daysAgo": 4
+},
+{
+"userName": "Temi A.",
+"hue": 330,
+"rating": 4,
+"body": "Sweet romance, loved the Port Harcourt details.",
+"daysAgo": 7
+}
+],
+"the-scholarship": [
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"rating": 5,
+"body": "I wrote JAMB last year and this is exactly how it felt. Adanna is me.",
+"daysAgo": 1
+},
+{
+"userName": "Fola S.",
+"hue": 20,
+"rating": 5,
+"body": "Made me cry at the cyber cafe chapter. Every teenager should read this.",
+"daysAgo": 4
+}
+],
+"my-fathers-farm": [
+{
+"userName": "Zainab M.",
+"hue": 40,
+"rating": 5,
+"body": "'Cassava does not hurry.' I have that written on my wall now.",
+"daysAgo": 1
+},
+{
+"userName": "Esther K.",
+"hue": 350,
+"rating": 5,
+"body": "Tender essays. Reminded me of my grandfather's radio.",
+"daysAgo": 4
+}
+],
+"the-lighthouse-keepers-daughter": [
+{
+"userName": "Zainab M.",
+"hue": 40,
+"rating": 5,
+"body": "Badagry 1959! Historical fiction from home, beautifully done.",
+"daysAgo": 1
+},
+{
+"userName": "Esther K.",
+"hue": 350,
+"rating": 4,
+"body": "Atmospheric and moving. Waiting for the next chapter.",
+"daysAgo": 4
+}
+]
+},
+"comments": {
+"where-the-harmattan-goes:1": [
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"body": "The opening line about the dust. I could taste it.",
+"daysAgo": 0
+},
+{
+"userName": "Ifeanyi O.",
+"hue": 210,
+"body": "My NYSC posting was Bokkos. This is so real 😭",
+"daysAgo": 1
+},
+{
+"userName": "Tobi Adewale",
+"hue": 180,
+"body": "Chiamaka's father already feels like my own dad.",
+"daysAgo": 2
+}
+],
+"where-the-harmattan-goes:2": [
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"body": "The girl under the streetlight!! Please let her get the scholarship.",
+"daysAgo": 0
+}
+],
+"salt-and-palm-oil:1": [
+{
+"userName": "Grace I.",
+"hue": 280,
+"body": "Nine years, same plate. Ibadan men are something else 😂",
+"daysAgo": 0
+},
+{
+"userName": "Daniel E.",
+"hue": 250,
+"body": "This made me miss Bodija market.",
+"daysAgo": 1
+}
+],
+"still-waters-at-dawn:1": [
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"body": "Reading this before work every morning this week. Thank you.",
+"daysAgo": 0
+},
+{
+"userName": "Ifeanyi O.",
+"hue": 210,
+"body": "Amen to that prayer.",
+"daysAgo": 1
+}
+],
+"the-ninth-bridge:1": [
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"body": "4:51 a.m. and the engine still running. I have chills.",
+"daysAgo": 0
+},
+{
+"userName": "Ifeanyi O.",
+"hue": 210,
+"body": "Ngozi is my new favourite character.",
+"daysAgo": 1
+},
+{
+"userName": "Tobi Adewale",
+"hue": 180,
+"body": "'Something is not here.' Wow.",
+"daysAgo": 2
+}
+],
+"the-ninth-bridge:2": [
+{
+"userName": "Yusuf B.",
+"hue": 90,
+"body": "The man in the agbada is definitely hiding something.",
+"daysAgo": 0
+}
+],
+"the-weaver-of-kano:1": [
+{
+"userName": "Temi A.",
+"hue": 330,
+"body": "The loom under the neem tree is such a beautiful image.",
+"daysAgo": 0
+}
+],
+"letters-to-zion:1": [
+{
+"userName": "Kemi Balogun",
+"hue": 15,
+"body": "Trotro Psalms should be read in every church on Sunday.",
+"daysAgo": 0
+},
+{
+"userName": "Chinedu U.",
+"hue": 120,
+"body": "I laughed, then I cried.",
+"daysAgo": 1
+}
+],
+"second-service:1": [
+{
+"userName": "Temi A.",
+"hue": 330,
+"body": "Tamuno with the afrobeats playlist in church 😂😂",
+"daysAgo": 0
+},
+{
+"userName": "Esther K.",
+"hue": 350,
+"body": "Ebiere is ME on choir rehearsal days.",
+"daysAgo": 1
+}
+],
+"second-service:2": [
+{
+"userName": "Temi A.",
+"hue": 330,
+"body": "The feedback screech scene!! I can hear it.",
+"daysAgo": 0
+}
+],
+"the-scholarship:1": [
+{
+"userName": "Kemi Balogun",
+"hue": 15,
+"body": "97 days. I remember counting down too.",
+"daysAgo": 0
+},
+{
+"userName": "Chinedu U.",
+"hue": 120,
+"body": "Adanna's mum's provision shop is so vivid.",
+"daysAgo": 1
+}
+],
+"my-fathers-farm:1": [
+{
+"userName": "Kemi Balogun",
+"hue": 15,
+"body": "Cassava does not hurry. Neither does grace.",
+"daysAgo": 0
+}
+],
+"the-lighthouse-keepers-daughter:1": [
+{
+"userName": "Kemi Balogun",
+"hue": 15,
+"body": "Badagry in 1959. I love learning history like this.",
+"daysAgo": 0
+}
+]
+},
+"journals": [
+{
+"authorId": 1,
+"slug": "finishing-a-draft-by-lamplight",
+"title": "I finished my first draft in the dark",
+"excerpt": "Three hundred pages, one rechargeable lamp and a generator I could not afford to run. On writing a novel between power cuts in Jos.",
+"body": "The light went off at 7:40 the night I wrote the last line of my first novel. I know because I had just looked at the clock and thought, if NEPA gives me twenty more minutes, I will finish this chapter. NEPA did not give me twenty more minutes. NEPA rarely gives anybody anything.\n\nSo I did what I had been doing for eleven months. I reached for the rechargeable lamp on the windowsill, the one with the cracked handle that I bought at Terminus market for less than the price of a good dinner, and I switched it on, and I kept writing.\n\nPeople ask how long it took to write Where the Harmattan Goes. The honest answer is: I don't know, because I never wrote it in hours. I wrote it in battery bars. A full charge gave me about three hours of light, enough for maybe eight hundred words on a good night, four hundred on a tired one. My laptop battery gave me less. So I learned to write the first draft by hand, in exercise books, the kind with a map of Nigeria on the back, and to type it up in the mornings when the light came back and I had a cup of tea and a clear head.\n\nI used to think this was a disadvantage. Writers in other places, I imagined, sat at clean desks under steady lamps and wrote whenever inspiration came. I had to write when the light allowed, which was not the same thing at all.\n\nBut somewhere in the middle of the book I noticed something. The power cuts were making me decide. When you know the lamp will die in an hour, you don't spend forty minutes rearranging a sentence. You write the scene. You get Chiamaka off the bus and into the village. You let the headmaster say the rude thing. You can fix it tomorrow, in daylight, but tonight the job is to move forward while there is light.\n\nI think that is most of what writing a first draft is. Moving forward while there is light.\n\nThe night I finished, the lamp was on its last bar, blinking red. I wrote the final line, put the full stop, and sat back in the dark. Outside, a neighbour's generator was droning, and somewhere a woman was singing a hymn while she washed plates. I did not cry, though I had expected to. I just sat there feeling very quiet and very grateful, the way you feel after a long journey when you finally put down your bag.\n\nIf you are writing something right now, in the dark, between cuts, between jobs, between children: keep going. Write in battery bars if you have to. The light comes back. It always does, eventually, even in Jos.",
+"category": "Writing life",
+"daysAgo": 3
+},
+{
+"authorId": 4,
+"slug": "reading-on-the-brt",
+"title": "Why I read on my phone on the BRT",
+"excerpt": "Ninety minutes from Ikorodu to CMS, standing, holding a rail with one hand. It is the best reading time I have ever had.",
+"body": "I used to be a newspaper man, and newspaper men are snobs about reading. We like paper. We like the smell of ink and the sound of a page turning and the weight of a proper book. For twenty years I would have told you that reading a novel on a phone was like eating jollof rice from a nylon bag: possible, but why would you do that to yourself?\n\nThen I started taking the BRT from Ikorodu to CMS every day.\n\nIf you have not done it, let me paint it for you. You queue at the terminal at 6:10 in the morning with two hundred other people, all of you half asleep, clutching your cards. The bus comes. You push. You enter. If God loves you, you sit. Usually God loves somebody else, so you stand, holding the rail with one hand, your bag pressed against your chest with the other, a stranger's elbow in your ribs. And then you go nowhere for ninety minutes, through Mile 12, through Ketu, across Ojota, while the conductor shouts and the AC fights the heat and loses.\n\nYou cannot hold a book like that. I tried. On the second day a man's shoulder knocked a paperback out of my hand and it disappeared under the seats forever.\n\nSo, out of desperation, I started reading on my phone, one-handed, scrolling with my thumb.\n\nI want to report, as a former sceptic, that it changed my life. In the first year I read more books than in the previous five. I read crime novels from Accra and Nairobi, poems from Kampala, a whole history of the Benin bronzes, and every short story Tolu Adebayo has posted here. I read standing up in a moving metal box full of Lagos, and the book in my hand was the only place in that bus where anybody was being quiet.\n\nSomething else happened too. I started noticing the other readers. The young woman by the window reading her Bible app every morning with her lips moving. The secondary school boy doing past questions. The old man in a cap reading the same romance novel I was, two chapters ahead of me, who caught my eye one morning and shook his head sadly as if to say, wait until you get to the wedding.\n\nLagos is not a quiet city. It does not give you space or time. But it gave me ninety minutes every morning, and I decided to spend them inside other people's stories instead of inside my own frustration.\n\nPaper is still beautiful. I still buy books. But the best reading I do now happens standing up, one hand on a rail, while the city crawls past the window and I am somewhere else entirely.",
+"category": "Reading",
+"daysAgo": 6
+},
+{
+"authorId": 3,
+"slug": "the-gift-of-the-seventh-day",
+"title": "The gift of the seventh day",
+"excerpt": "I used to treat rest as a reward for finishing everything. Then I realised I would never finish everything.",
+"body": "For most of my thirties, I believed rest was something you earned. You worked hard all week, you finished the laundry and the school runs and the reports and the shopping and the church programme, and then, if everything was done, you were allowed to sit down.\n\nEverything was never done. So I never sat down.\n\nI remember one Saturday afternoon in Gwarinpa, standing in my kitchen at 4 p.m. with a pot of stew on the fire, a child crying in the next room, a laptop open on the counter with an unfinished document, and realising I could not remember the last time I had sat still for ten minutes without feeling guilty. I was tired in a way that sleep did not fix.\n\nThat evening I opened my Bible, mostly out of habit, and it fell open at Exodus 20. Remember the sabbath day, to keep it holy. I had read it a hundred times. I had always read it as a rule. That night, for the first time, I read it as a gift.\n\nThink about who first heard those words. A people who had been slaves in Egypt for four hundred years. People who had never had a day off in their lives, whose worth was measured in bricks. And God says to them: one day in seven, you stop. Not because you have finished. Not because you have earned it. Because you are not a brick-making machine. You are Mine.\n\nI am not going to tell you how to keep a Sabbath. Christians have honest differences about which day and what it looks like, and I don't think God is checking our calendars with a red pen. But I want to tell you what happened when I started taking it seriously in my own small way.\n\nOn Sunday afternoons, after church, I stop. The laptop stays closed. The stew is cooked on Saturday. My husband takes the children to their grandmother's for two hours, and I sit in the back garden with a cup of tea and my Bible and nothing else. Sometimes I pray. Sometimes I read the Psalms out loud. Sometimes I just watch the weaver birds in the neem tree and say nothing at all.\n\nThe world did not end. The work was still there on Monday. But I was different when I met it. Lighter. Kinder to my children. Less afraid that everything depended on me.\n\nBecause it doesn't. That is the whole point. The God who made the world rested on the seventh day, and He did not rest because He was tired. He rested to show us that the world does not fall apart when we stop holding it up.\n\nWhatever your week looks like, I hope you find your seventh day. Even an hour of it. It was made for you.",
+"category": "Faith",
+"daysAgo": 9
+},
+{
+"authorId": 6,
+"slug": "what-the-tenors-taught-me",
+"title": "What the tenors taught me about doubt",
+"excerpt": "I joined the church choir in a season when I was not sure I believed anything. I stayed because nobody asked me to sing alone.",
+"body": "I joined the choir at our church in Accra during the worst year of my life. My mother had died in March. My job had ended in May. By September I was going to church out of habit, sitting in the back row, mouthing the hymns, and not believing a word of them.\n\nA friend dragged me to choir practice. \"We need tenors,\" he said. \"You don't have to believe anything. You just have to come on Thursdays.\"\n\nSo I came on Thursdays.\n\nHere is what nobody tells you about singing in a choir: you are never the whole song. You are one line, and usually not the melody. As a tenor, my job is to sit a third or a fifth above or below what everyone else is singing, holding a note that, on its own, sounds strange and unfinished. If you sang the tenor line of most hymns alone in the shower, your neighbours would think you were in pain.\n\nBut put it beside the sopranos and the altos and the basses, and suddenly it makes sense. Suddenly it is the thing that makes the chord sound full.\n\nThat season, I could not pray. I could not read my Bible. But on Thursday evenings I could stand between a carpenter and a banker and sing a note I did not understand, and trust that it made sense beside theirs. And there were nights, more than one, when my voice cracked on a line I could not get through, a line about death or heaven or God's goodness, and the man next to me just sang a little louder, and the song went on without me until I could join it again.\n\nI think that is what church is supposed to be. Not a stage where everybody has to have a solo of perfect faith. A choir, where my doubt can be held up by your certainty for a while, and next year, maybe, your grief will be held up by my song.\n\nI did not get my faith back in a single moment. It came back the way a harmony comes together in rehearsal: slowly, wrong and then less wrong, one Thursday at a time. Somewhere in the second year I noticed I was singing the words and meaning them.\n\nMany of the poems in Letters to Zion were written on the trotro home from practice, humming my part under my breath. If you are in a season where you cannot sing the melody, I hope you find a choir. Sit in the back. Take the strange note. Let someone else carry the tune until you can.",
+"category": "Faith",
+"daysAgo": 12
+},
+{
+"authorId": 9,
+"slug": "reading-to-my-grandchildren",
+"title": "Reading aloud to children who own tablets",
+"excerpt": "My grandchildren have screens that do everything. Every evening they still ask me to read to them. I think I know why.",
+"body": "My grandchildren come to Abeokuta from Lagos every Easter and every August, and they arrive carrying more technology than my entire engineering department had in 1985. Tablets. Phones. A small speaker that answers questions if you speak to it politely. My grandson Dami, who is seven, once asked the speaker how many legs a centipede has and then argued with its answer.\n\nSo I was surprised, the first August after I retired, when Temi came to me after dinner holding a book and asked me to read to her.\n\nIt was a book I had bought her years before and forgotten: a collection of Yoruba folktales, the tortoise stories my own grandmother told me under the orange tree. Ijapa the tortoise, clever and greedy and always getting into trouble. I sat on the veranda with Temi on one side and Dami on the other, the generator humming, the mosquitoes circling the lamp, and read them the story of how Ijapa got the cracks in his shell.\n\nI am not a performer. I spent thirty-four years talking about kilns. But I found myself doing voices. Ijapa got a squeaky, scheming voice. The birds got high, offended ones. When the tortoise fell from the sky and smashed on the rocks, Dami gasped as if he had not heard every version of this story already on some video.\n\nWhen I finished, Temi said, \"Again.\"\n\nWe have read every evening since, whenever they are here. We have finished the tortoise stories, and a children's Bible, and a novel about a girl in Kenya who trains a horse, and we are halfway through something about a wizard school that I do not fully understand but read with great seriousness.\n\nI have thought a lot about why they ask. Their tablets can read to them. The voices on those machines are clear and patient and never mispronounce anything.\n\nI think it is because a machine cannot stop in the middle of a story and say, \"Your great-grandfather used to tell me this one.\" It cannot laugh at the wrong moment because it has just remembered something. It cannot put its arm around a frightened child when the story gets dark. Children do not only want the story. They want the person who chooses to give them an hour of an evening.\n\nI tell other grandparents this now, whenever they complain that children do not read anymore. Read to them. Do the voices badly. Let them see that the stories matter to you. Most of all, let them see that you would rather be there, on that veranda, than anywhere else in the world.",
+"category": "Family",
+"daysAgo": 15
+},
+{
+"authorId": 8,
+"slug": "writing-for-exam-season",
+"title": "Writing for the ones in exam season",
+"excerpt": "Every chapter of The Scholarship was written for a sixteen-year-old reading past questions at midnight. Here is why I write young adult stories in Enugu.",
+"body": "Every year between March and June, a particular kind of silence falls over Nigerian homes. It is the silence of exam season. WAEC, NECO, JAMB. Teenagers at kitchen tables at midnight with past questions and a rechargeable lamp, parents tiptoeing past, younger siblings told to keep quiet or else.\n\nI remember that silence very well. I was in it in 2011, in a two-room flat in Abakpa, trying to get the JAMB score that would get me into university. I remember the feeling that my whole life would be decided by one morning in front of a computer. I remember, too, the boys at the bus stop selling \"expo,\" the leaked answers, and how many of my classmates whispered about it, and how tempted I was.\n\nWhen I started writing young adult fiction, I knew I wanted to write for the person I was that year.\n\nThere are wonderful books for teenagers about dragons and space stations and boarding schools in faraway countries. I love many of them. But when I was sixteen, I never once found a book where a girl from Enugu sat in a cyber cafe doing CBT practice, or worried about her mother's shop, or had to decide whether to cheat on an exam that everyone told her would decide her future. I did not see myself in a story until I was in my twenties.\n\nSo that is what I write. Small, real stakes that feel enormous when you are sixteen. Scores and friendships and family expectations. The quiet heroism of a teenager who decides to be honest when honesty is expensive.\n\nThe hardest thing about writing for exam-season readers is respecting their time. They are busy. They are tired. If I am going to take twenty minutes of a student's evening away from her physics, the chapter had better be worth it. So I keep my chapters short. I end them on a question. And I try never, ever to lecture. Teenagers can smell a sermon from three streets away.\n\nI do put faith in my books, because it was in my life. Adanna in The Scholarship has a verse her father wrote inside her exercise book. But I try to show it the way it actually works for most young people: not as a magic answer, but as something to hold on to at midnight when you are scared.\n\nIf you are reading this in exam season, between past questions: I wrote my book for you. I hope it is a good break. Now close the app and go to sleep. Your brain needs it more than your timetable thinks it does.",
+"category": "Writing life",
+"daysAgo": 18
+}
+],
+"announcements": [
+{
+"authorId": 7,
+"body": "Second Service is finished! All three chapters are up. Thank you for every comment on Ebiere and Tamuno; a sequel set at their wedding is already in my notebook.",
+"daysAgo": 1
+},
+{
+"authorId": 5,
+"body": "New chapter of The Weaver of Kano drops this Friday evening. Zainab finally goes to the Market of Forgotten Things.",
+"daysAgo": 2
+},
+{
+"authorId": 2,
+"body": "I'm hosting a live read of 'Credit' from Salt & Palm Oil on Saturday at 4 p.m. Bring your questions and your appetite.",
+"daysAgo": 4
+},
+{
+"authorId": 1,
+"body": "The Lighthouse Keeper's Daughter is my first historical novel. Chapter two is up, and chapter three, 'Sunday', is coming next week.",
+"daysAgo": 5
+}
+]
+}

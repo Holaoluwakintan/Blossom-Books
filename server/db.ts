@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { announcements, comments, follows, InsertUser, journals, notifications, readingProgress, reports, reviews, savedStories, stories, storyChapters, users } from "../drizzle/schema";
+import { announcements, chapterLikes, comments, follows, InsertUser, journals, notifications, readingProgress, reports, reviews, savedStories, stories, storyChapters, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { storagePut } from "./storage";
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -8,7 +8,7 @@ export async function getDb() { if (!_db && process.env.DATABASE_URL) { try { _d
 export async function upsertUser(user: InsertUser): Promise<void> { if (!user.openId) throw new Error("User openId is required for upsert"); const db = await getDb(); if (!db) return; const values: InsertUser = { openId: user.openId }; const updateSet: Record<string, unknown> = {}; for (const field of ["name", "email", "loginMethod"] as const) { if (user[field] !== undefined) { values[field] = user[field] ?? null; updateSet[field] = values[field]; } } if (user.lastSignedIn !== undefined) { values.lastSignedIn = user.lastSignedIn; updateSet.lastSignedIn = user.lastSignedIn; } if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; } else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; } if (!values.lastSignedIn) values.lastSignedIn = new Date(); if (!Object.keys(updateSet).length) updateSet.lastSignedIn = new Date(); await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet }); }
 export async function getUserByOpenId(openId: string) { const db = await getDb(); if (!db) return undefined; const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1); return result[0]; }
 export async function listPublishedStories(category?: string, limit = 50, offset = 0) { const db = await getDb(); if (!db) return []; const safeLimit = Math.min(100, Math.max(1, Math.floor(limit))); const safeOffset = Math.max(0, Math.floor(offset)); const where = category && category !== "All stories" ? and(eq(stories.status, "published"), eq(stories.category, category)) : eq(stories.status, "published"); return db.select().from(stories).where(where).orderBy(desc(stories.createdAt)).limit(safeLimit).offset(safeOffset); }
-export async function getPublishedStoryBySlug(slug: string) { const db = await getDb(); if (!db) return undefined; const story = await db.select().from(stories).where(and(eq(stories.slug, slug), eq(stories.status, "published"))).limit(1); if (!story[0]) return undefined; const chapters = await db.select().from(storyChapters).where(eq(storyChapters.storyId, story[0].id)).orderBy(storyChapters.chapterNumber); const approvedReviews = await db.select({ review: reviews, user: users }).from(reviews).leftJoin(users, eq(reviews.userId, users.id)).where(and(eq(reviews.storyId, story[0].id), eq(reviews.status, "visible"))).orderBy(desc(reviews.createdAt)); const rating = approvedReviews.length ? (approvedReviews.reduce((sum, row) => sum + row.review.rating, 0) / approvedReviews.length).toFixed(1) : story[0].rating ?? "0"; return { ...story[0], chapters, reviews: approvedReviews, rating, reviewCount: approvedReviews.length || story[0].reviewCount }; }
+export async function getPublishedStoryBySlug(slug: string) { const db = await getDb(); if (!db) return undefined; const story = await db.select().from(stories).where(and(eq(stories.slug, slug), eq(stories.status, "published"))).limit(1); if (!story[0]) return undefined; const chapters = await db.select().from(storyChapters).where(and(eq(storyChapters.storyId, story[0].id), eq(storyChapters.isDraft, 0))).orderBy(storyChapters.chapterNumber); const approvedReviews = await db.select({ review: reviews, user: users }).from(reviews).leftJoin(users, eq(reviews.userId, users.id)).where(and(eq(reviews.storyId, story[0].id), eq(reviews.status, "visible"))).orderBy(desc(reviews.createdAt)); const rating = approvedReviews.length ? (approvedReviews.reduce((sum, row) => sum + row.review.rating, 0) / approvedReviews.length).toFixed(1) : story[0].rating ?? "0"; return { ...story[0], chapters, reviews: approvedReviews, rating, reviewCount: approvedReviews.length || story[0].reviewCount }; }
 export async function searchPublishedStories(query?: string, category?: string, limit = 50, offset = 0) { const db = await getDb(); if (!db) return []; const safeLimit = Math.min(100, Math.max(1, Math.floor(limit))); const safeOffset = Math.max(0, Math.floor(offset)); const base = category && category !== "All stories" ? and(eq(stories.status, "published"), eq(stories.category, category)) : eq(stories.status, "published"); const cleanQuery = query?.trim().slice(0, 120); const where = cleanQuery ? and(base, or(like(stories.title, `%${cleanQuery}%`), like(stories.authorName, `%${cleanQuery}%`), like(stories.description, `%${cleanQuery}%`), like(stories.category, `%${cleanQuery}%`))) : base; return db.select().from(stories).where(where).orderBy(desc(stories.createdAt)).limit(safeLimit).offset(safeOffset); }
 export async function getReadingProgress(userId: number, storyId: number) { const db = await getDb(); if (!db) return undefined; const result = await db.select().from(readingProgress).where(and(eq(readingProgress.userId, userId), eq(readingProgress.storyId, storyId))).limit(1); return result[0]; }
 export async function saveReadingProgress(userId: number, storyId: number, chapterNumber: number, progressPercent: number) {
@@ -22,8 +22,8 @@ export async function saveReadingProgress(userId: number, storyId: number, chapt
   return { success: true as const };
 }
 
-export async function listVisibleComments(storyId: number) { const db = await getDb(); if (!db) return []; return db.select({ comment: comments, user: users }).from(comments).innerJoin(users, eq(comments.userId, users.id)).where(and(eq(comments.storyId, storyId), eq(comments.status, "visible"))).orderBy(desc(comments.createdAt)); }
-export async function createComment(userId: number, storyId: number, body: string) { const db = await getDb(); if (!db) return { success: false as const }; const story = await db.select({ id: stories.id }).from(stories).where(and(eq(stories.id, storyId), eq(stories.status, "published"))).limit(1); if (!story[0]) throw new Error("Story is not available for comments"); const cleanBody = body.trim(); if (cleanBody.length < 2) throw new Error("Comment is too short"); const result = await db.insert(comments).values({ userId, storyId, body: cleanBody, status: "pending" }); return { success: true as const, id: Number(result[0].insertId) }; }
+export async function listVisibleComments(storyId: number, chapterNumber?: number) { const db = await getDb(); if (!db) return []; return db.select({ comment: comments, user: users }).from(comments).innerJoin(users, eq(comments.userId, users.id)).where(and(eq(comments.storyId, storyId), eq(comments.status, "visible"), chapterNumber ? eq(comments.chapterNumber, chapterNumber) : undefined)).orderBy(desc(comments.createdAt)); }
+export async function createComment(userId: number, storyId: number, body: string, chapterNumber?: number) { const db = await getDb(); if (!db) return { success: false as const }; const story = await db.select({ id: stories.id }).from(stories).where(and(eq(stories.id, storyId), eq(stories.status, "published"))).limit(1); if (!story[0]) throw new Error("Story is not available for comments"); const cleanBody = body.trim(); if (cleanBody.length < 2) throw new Error("Comment is too short"); const result = await db.insert(comments).values({ userId, storyId, chapterNumber: chapterNumber ?? null, body: cleanBody, status: "pending" }); return { success: true as const, id: Number(result[0].insertId) }; }
 export async function listModerationItems() { const db = await getDb(); if (!db) return { comments: [], reviews: [] }; const [commentRows, reviewRows] = await Promise.all([db.select({ comment: comments, user: users }).from(comments).where(eq(comments.status, "pending")).orderBy(desc(comments.createdAt)), db.select({ review: reviews, user: users }).from(reviews).where(eq(reviews.status, "pending")).orderBy(desc(reviews.createdAt))]); return { comments: commentRows, reviews: reviewRows }; }
 export async function moderateComment(id: number, status: "visible" | "hidden") { const db = await getDb(); if (!db) return { success: false as const }; await db.update(comments).set({ status }).where(eq(comments.id, id)); return { success: true as const }; }
 export async function moderateReview(id: number, status: "visible" | "hidden" | "flagged") { const db = await getDb(); if (!db) return { success: false as const }; await db.update(reviews).set({ status }).where(eq(reviews.id, id)); return { success: true as const }; }
@@ -194,4 +194,47 @@ export async function deleteAccount(userId: number) {
     await tx.delete(users).where(eq(users.id, userId));
     return { success: true as const };
   });
+}
+
+
+// ---------- Blossom Books additions: chapter likes, chapter publishing, trending ----------
+export async function toggleChapterLike(userId: number, storyId: number, chapterNumber: number) {
+  const db = await getDb(); if (!db) return { liked: false, likes: 0 };
+  const story = await db.select({ id: stories.id, authorId: stories.authorId, title: stories.title }).from(stories).where(and(eq(stories.id, storyId), eq(stories.status, "published"))).limit(1);
+  if (!story[0]) throw new Error("Story is not available");
+  const existing = await db.select({ id: chapterLikes.id }).from(chapterLikes).where(and(eq(chapterLikes.userId, userId), eq(chapterLikes.storyId, storyId), eq(chapterLikes.chapterNumber, chapterNumber))).limit(1);
+  if (existing[0]) await db.delete(chapterLikes).where(eq(chapterLikes.id, existing[0].id));
+  else {
+    await db.insert(chapterLikes).values({ userId, storyId, chapterNumber });
+    if (story[0].authorId && story[0].authorId !== userId) await db.insert(notifications).values({ recipientId: story[0].authorId, actorId: userId, type: "review", referenceType: "chapter", referenceId: storyId, message: `A reader liked chapter ${chapterNumber} of ${story[0].title}` });
+  }
+  const likes = await db.select({ id: chapterLikes.id }).from(chapterLikes).where(and(eq(chapterLikes.storyId, storyId), eq(chapterLikes.chapterNumber, chapterNumber)));
+  return { liked: !existing[0], likes: likes.length };
+}
+
+export async function chapterEngagement(storyId: number, userId?: number) {
+  const db = await getDb(); if (!db) return { likes: {} as Record<number, number>, liked: [] as number[] };
+  const rows = await db.select({ chapterNumber: chapterLikes.chapterNumber, userId: chapterLikes.userId }).from(chapterLikes).where(eq(chapterLikes.storyId, storyId));
+  const likes: Record<number, number> = {}; const liked: number[] = [];
+  for (const r of rows) { likes[r.chapterNumber] = (likes[r.chapterNumber] ?? 0) + 1; if (userId && r.userId === userId) liked.push(r.chapterNumber); }
+  return { likes, liked };
+}
+
+/** Writer adds or edits one chapter. Publishing a chapter of an already-published book makes it live immediately; a book's first publish goes to the review queue. */
+export async function publishWriterChapter(authorId: number, input: { storyId: number; chapterNumber?: number; title: string; body: string; publish: boolean }) {
+  const db = await getDb(); if (!db) return { success: false as const };
+  const book = await db.select().from(stories).where(and(eq(stories.id, input.storyId), eq(stories.authorId, authorId))).limit(1);
+  if (!book[0]) throw new Error("Book not found");
+  const chapters = await db.select().from(storyChapters).where(eq(storyChapters.storyId, input.storyId)).orderBy(storyChapters.chapterNumber);
+  const number = input.chapterNumber ?? (chapters.length ? chapters[chapters.length - 1].chapterNumber + 1 : 1);
+  const isDraft = input.publish ? 0 : 1;
+  if (chapters.some((c) => c.chapterNumber === number)) await db.update(storyChapters).set({ title: input.title, body: input.body, isDraft }).where(and(eq(storyChapters.storyId, input.storyId), eq(storyChapters.chapterNumber, number)));
+  else await db.insert(storyChapters).values({ storyId: input.storyId, chapterNumber: number, title: input.title, body: input.body, isDraft });
+  if (input.publish && book[0].status === "draft") await db.update(stories).set({ status: "pending" }).where(eq(stories.id, input.storyId));
+  if (input.publish && book[0].status === "published") {
+    await db.update(stories).set({ updatedAt: new Date() }).where(eq(stories.id, input.storyId));
+    const followers = await db.select({ followerId: follows.followerId }).from(follows).where(eq(follows.followingId, authorId));
+    if (followers.length) await db.insert(notifications).values(followers.map((f) => ({ recipientId: f.followerId, actorId: authorId, type: "new_book" as const, referenceType: "story", referenceId: input.storyId, message: `New chapter of ${book[0].title}: ${input.title}` })));
+  }
+  return { success: true as const, chapterNumber: number, status: input.publish && book[0].status === "draft" ? "pending" : book[0].status };
 }

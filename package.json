@@ -1,5 +1,5 @@
 {
-  "name": "blossom-stories-mvp",
+  "name": "blossom-books",
   "version": "1.0.0",
   "type": "module",
   "license": "MIT",
@@ -10,7 +10,10 @@
     "check": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
-    "db:push": "drizzle-kit generate && drizzle-kit migrate"
+    "db:push": "drizzle-kit generate && drizzle-kit migrate",
+    "build:web": "VITE_DATA_MODE=demo vite build",
+    "check:web": "tsc -p tsconfig.client.json",
+    "db:seed-demo": "tsx server/seed-demo.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",
