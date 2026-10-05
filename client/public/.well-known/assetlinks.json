@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.holaoluwakintan.blossombooks",
+      "sha256_cert_fingerprints": [
+        "F5:50:28:54:0C:B0:96:53:A0:12:A1:E3:61:C1:38:B0:D5:F9:AA:EF:5E:6E:00:71:16:A2:72:41:56:F9:9F:B9"
+      ]
+    }
+  }
+]

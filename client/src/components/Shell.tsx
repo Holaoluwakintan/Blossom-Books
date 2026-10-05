@@ -55,6 +55,22 @@ function BottomNav() {
   );
 }
 
+/** "Get the Android app": shown on the web, hidden inside the installed app (it opens with ?app=android). */
+export const APK_PATH = "/download/blossom-books.apk";
+function AndroidAppLink() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    let inApp = false;
+    try {
+      inApp = localStorage.getItem("bb-in-app") === "1" || /[?&]app=android/.test(location.search) || (document.referrer || "").indexOf("android-app://") === 0;
+      if (inApp) localStorage.setItem("bb-in-app", "1");
+    } catch { /* storage blocked: still offer the app */ }
+    setShow(!inApp);
+  }, []);
+  if (!show) return null;
+  return <a href={APK_PATH} className="footer-app" download="blossom-books.apk">Get the Android app</a>;
+}
+
 export function Footer() {
   return (
     <footer className="footer">
@@ -62,6 +78,7 @@ export function Footer() {
         <span className="brand"><Logo size={22} /><b style={{ fontSize: 19 }}>Blossom <i>Books</i></b></span>
         <Link href="/discover">Discover</Link><Link href="/studio">Write</Link><Link href="/community">Community</Link><Link href="/guidelines">Community guidelines</Link><Link href="/privacy">Privacy</Link><Link href="/delete-account">Delete account</Link>
         <span className="spacer" />
+        <AndroidAppLink />
         <span>A Blossom studio product · Made in Nigeria</span>
       </div>
     </footer>

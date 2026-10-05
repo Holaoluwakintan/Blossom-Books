@@ -400,6 +400,8 @@ a:hover .cover img{transform:scale(1.04)}
 .footer{border-top:1px solid var(--line);margin-top:70px;padding:36px 0 30px;color:var(--muted);font-size:13px}
 .footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
 .footer a:hover{color:var(--ink)}
+.footer a.footer-app{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;background:var(--rose-soft);border:1px solid var(--rose-line);color:var(--rose);font-weight:600}
+.footer a.footer-app:hover{background:var(--rose);color:var(--rose-ink)}
 .skeleton{background:linear-gradient(90deg,var(--surface) 0%,var(--surface-2) 50%,var(--surface) 100%);background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:8px}
 @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
 .reveal{opacity:0;transform:translateY(16px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
