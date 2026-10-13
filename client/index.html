@@ -20,6 +20,11 @@
     <script>try{if(/[?&]app=android/.test(location.search)||(document.referrer||"").indexOf("android-app://")===0)localStorage.setItem("bb-in-app","1")}catch(e){}</script>
   </head>
   <body>
+    <div id="bb-preview" style="display:none;position:relative;z-index:50;background:#2a1520;color:#f3ece8;font:14px/1.45 Inter,system-ui,sans-serif;padding:10px 40px 10px 14px;border-bottom:1px solid #4a2535">
+      <b style="color:#f4a7bb">Preview</b> · Blossom Books is getting ready to launch. The stories, writers and read counts you see are samples, and anything you save or write stays on this phone for now.
+      <button type="button" aria-label="Dismiss" onclick="try{localStorage.setItem('bb-preview-ok','1')}catch(e){};this.parentNode.style.display='none'" style="position:absolute;right:6px;top:6px;background:none;border:0;color:#f3ece8;font-size:20px;line-height:1;padding:6px;cursor:pointer">&times;</button>
+    </div>
+    <script>try{if(!localStorage.getItem('bb-preview-ok'))document.getElementById('bb-preview').style.display='block'}catch(e){document.getElementById('bb-preview').style.display='block'}</script>
     <div id="root"></div>
     <noscript>Blossom Books needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.tsx"></script>
