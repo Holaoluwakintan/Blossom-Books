@@ -45,8 +45,8 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <!-- No analytics script is loaded by default. If analytics is enabled
-         later, add it deliberately (env-gated) and allowlist its origin in
-         the production CSP; see BUILD-LOG Phase 4. -->
+    <!-- Analytics is env-gated and off by default (client/src/lib/analytics.ts):
+         VITE_ANALYTICS_ENDPOINT + VITE_ANALYTICS_WEBSITE_ID at build time and
+         ANALYTICS_ORIGIN on the server for the CSP. No placeholder ships. -->
   </body>
 </html>

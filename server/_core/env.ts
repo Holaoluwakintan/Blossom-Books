@@ -29,6 +29,11 @@ export const ENV = {
    */
   allowSessionStorageTokenMirror:
     process.env.ALLOW_SESSION_STORAGE_TOKEN_MIRROR === "true",
+  /**
+   * Origin (https://host) of the optional analytics script. Empty = no
+   * analytics in the CSP. Pair with the client's VITE_ANALYTICS_* build vars.
+   */
+  analyticsOrigin: process.env.ANALYTICS_ORIGIN ?? "",
 };
 
 export const MIN_JWT_SECRET_LENGTH = 32;

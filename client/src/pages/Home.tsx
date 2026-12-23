@@ -523,6 +523,22 @@ export default function Home() {
             title="Find your next read"
             link="See all"
           />
+          {storiesQuery.isError ? (
+            <div className="empty-state" role="alert">
+              <Search size={28} />
+              <h3>We could not load the catalogue</h3>
+              <p>
+                This is a connection problem on our side, not an empty
+                shelf. Please try again.
+              </p>
+              <button
+                className="button button-primary"
+                onClick={() => void storiesQuery.refetch()}
+              >
+                Try again
+              </button>
+            </div>
+          ) : null}
           <div className="book-grid">
             {books.slice(0, 4).map(book => (
               <BookCard
@@ -659,7 +675,6 @@ export function Discover() {
           ...databaseStories.data!.filter(story => !seen.has(story.id)),
         ];
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseStories.data, page]);
   const visibleBooks = extraBooks.map(mapStoryToBook);
   const hasMore = (databaseStories.data?.length ?? 0) === PAGE_SIZE;
@@ -769,6 +784,21 @@ export function Discover() {
           <div className="empty-state">
             <Search size={28} />
             <h3>Loading stories…</h3>
+          </div>
+        ) : databaseStories.isError && page === 0 ? (
+          <div className="empty-state" role="alert">
+            <Search size={28} />
+            <h3>We could not load stories</h3>
+            <p>
+              This is a connection problem on our side, not an empty shelf.
+              Please try again.
+            </p>
+            <button
+              className="button button-primary"
+              onClick={() => void databaseStories.refetch()}
+            >
+              Try again
+            </button>
           </div>
         ) : visibleBooks.length ? (
           <>
@@ -995,13 +1025,27 @@ export function BookDetail() {
       <AppShell>
         <main className="container page-main empty-state">
           <h1>
-            {databaseStory.isLoading ? "Loading story…" : "Story not found"}
+            {databaseStory.isLoading
+              ? "Loading story…"
+              : databaseStory.isError
+                ? "We could not load this story"
+                : "Story not found"}
           </h1>
           <p>
             {databaseStory.isLoading
               ? "Fetching the published story."
-              : "This story is no longer available."}
+              : databaseStory.isError
+                ? "This is a connection problem on our side. Please try again."
+                : "This story is no longer available."}
           </p>
+          {databaseStory.isError ? (
+            <button
+              className="button button-primary"
+              onClick={() => void databaseStory.refetch()}
+            >
+              Try again
+            </button>
+          ) : null}
           <Link href="/discover" className="button button-primary">
             Back to discover
           </Link>
@@ -1356,13 +1400,25 @@ export function Reader() {
           <h1>
             {databaseStory.isLoading
               ? "Loading your story…"
-              : "Chapter unavailable"}
+              : databaseStory.isError
+                ? "We could not load this story"
+                : "Chapter unavailable"}
           </h1>
           <p>
             {databaseStory.isLoading
               ? "Fetching the published chapter."
-              : "This story does not have a published chapter."}
+              : databaseStory.isError
+                ? "This is a connection problem on our side. Please try again."
+                : "This story does not have a published chapter."}
           </p>
+          {databaseStory.isError ? (
+            <button
+              className="button button-primary"
+              onClick={() => void databaseStory.refetch()}
+            >
+              Try again
+            </button>
+          ) : null}
           <Link href="/discover" className="button button-primary">
             Back to discover
           </Link>

@@ -47,7 +47,9 @@ export function useAuth(options?: UseAuthOptions) {
         // Clear any persisted user info (logout and account deletion both
         // come through here).
         localStorage.removeItem("manus-runtime-user-info");
-      } catch {}
+      } catch {
+        // Storage unavailable (private mode): nothing to clear.
+      }
       utils.auth.me.setData(undefined, null);
       await utils.auth.me.invalidate();
     }

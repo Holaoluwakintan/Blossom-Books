@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { toast } from "sonner";
 import {
@@ -648,7 +648,7 @@ export default function Community() {
   );
 }
 function ReportModal({
-  targetId,
+  targetId: _targetId,
   onClose,
   onSubmit,
   pending,

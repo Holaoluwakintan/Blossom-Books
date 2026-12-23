@@ -36,7 +36,6 @@ import {
   listPendingBooks,
   listPublicProfiles,
   listReports,
-  listPublishedStories,
   listReadingProgress,
   listSavedStories,
   listVisibleComments,

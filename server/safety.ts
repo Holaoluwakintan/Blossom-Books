@@ -212,3 +212,74 @@ export function isPrivateAuthorHidden(
 ): boolean {
   return profileVisibility === "private" && authorId !== currentUserId;
 }
+
+/**
+ * Database configuration mode. "demo" = no DATABASE_URL (local UI demo:
+ * catalogue reads return empty, production boot refuses this). "configured"
+ * = a URL is set, so connection/query failures are real errors and must
+ * surface (masked) instead of masquerading as an empty catalogue.
+ */
+export function databaseMode(
+  databaseUrl: string | undefined | null
+): "demo" | "configured" {
+  return databaseUrl?.trim() ? "configured" : "demo";
+}
+
+export const LAST_SIGNED_IN_THROTTLE_MS = 60 * 60 * 1000;
+
+/** Only rewrite lastSignedIn when it is missing or older than the throttle. */
+export function shouldUpdateLastSignedIn(
+  lastSignedIn: Date | string | null | undefined,
+  now = Date.now(),
+  throttleMs = LAST_SIGNED_IN_THROTTLE_MS
+): boolean {
+  if (!lastSignedIn) return true;
+  const at = new Date(lastSignedIn).getTime();
+  if (!Number.isFinite(at)) return true;
+  return now - at >= throttleMs;
+}
+
+/** Ownership check used before writer-scoped reads/writes. */
+export function isOwner(
+  ownerId: number | null | undefined,
+  userId: number | null | undefined
+): boolean {
+  return ownerId != null && userId != null && ownerId === userId;
+}
+
+export type SubmittableBook = {
+  title: string;
+  description: string;
+  authorName: string;
+  coverUrl?: string | null;
+  chapters: Array<{ title: string; body: string }>;
+};
+
+/** Problems blocking a book from entering moderation ([] = submittable). */
+export function bookSubmissionProblems(book: SubmittableBook): string[] {
+  const problems: string[] = [];
+  if (!book.title.trim()) problems.push("title");
+  if (!book.description.trim()) problems.push("synopsis");
+  if (!book.authorName.trim()) problems.push("author");
+  if (!book.coverUrl) problems.push("cover");
+  if (!book.chapters.length) problems.push("chapters");
+  else if (
+    book.chapters.some(
+      chapter => !chapter.title.trim() || !chapter.body.trim()
+    )
+  )
+    problems.push("complete chapters");
+  return problems;
+}
+
+/**
+ * Moderation state machine for books: only a pending book can be published
+ * or rejected by an admin decision. Re-deciding a published/rejected/draft
+ * book through the moderation endpoint is refused (takedown is separate).
+ */
+export function moderationDecisionAllowed(
+  currentStatus: string,
+  _decision: "published" | "rejected"
+): boolean {
+  return currentStatus === "pending";
+}

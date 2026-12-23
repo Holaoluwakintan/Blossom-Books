@@ -33,7 +33,10 @@ import {
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import {
+  bookSubmissionProblems,
   capFanout,
+  databaseMode,
+  moderationDecisionAllowed,
   coverStorageKey,
   filterBlockedAuthors,
   isPrivateAuthorHidden,
@@ -135,13 +138,24 @@ export const selfUserCols = {
   lastSignedIn: users.lastSignedIn,
 };
 let _db: ReturnType<typeof drizzle> | null = null;
+/**
+ * Returns null ONLY in documented dev demo mode (no DATABASE_URL): reads
+ * then return empty and production boot refuses to start that way. When a
+ * DATABASE_URL is configured but unusable, this throws a masked INTERNAL
+ * error: a configured-but-down database must never look like an empty
+ * catalogue. Query-time connection failures likewise propagate and are
+ * masked by the tRPC error formatter.
+ */
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
+  if (!_db && databaseMode(process.env.DATABASE_URL) === "configured") {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      _db = drizzle(process.env.DATABASE_URL!);
     } catch (error) {
-      console.warn("[Database] Failed to connect:", error);
-      _db = null;
+      console.error("[Database] Configured DATABASE_URL is unusable:", error);
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Database is unavailable",
+      });
     }
   }
   return _db;
@@ -971,14 +985,7 @@ export async function submitWriterBook(authorId: number, id: number) {
   if (!db) return { success: false as const };
   const book = await getWriterBook(authorId, id);
   if (!book) fail("NOT_FOUND", "Book not found");
-  if (
-    !book.title.trim() ||
-    !book.description.trim() ||
-    !book.authorName.trim() ||
-    !book.coverUrl ||
-    !book.chapters.length ||
-    book.chapters.some(chapter => !chapter.title.trim() || !chapter.body.trim())
-  )
+  if (bookSubmissionProblems(book).length)
     fail(
       "BAD_REQUEST",
       "Add a title, synopsis, cover, author, and at least one complete chapter before submitting"
@@ -1022,11 +1029,20 @@ export async function moderateBook(
   const db = await getDb();
   if (!db) return { success: false as const };
   const book = await db
-    .select({ authorId: stories.authorId, title: stories.title })
+    .select({
+      authorId: stories.authorId,
+      title: stories.title,
+      status: stories.status,
+    })
     .from(stories)
     .where(eq(stories.id, id))
     .limit(1);
   if (!book[0]) fail("NOT_FOUND", "Book not found");
+  if (!moderationDecisionAllowed(book[0].status, status))
+    fail(
+      "CONFLICT",
+      "Only a book awaiting review can be approved or rejected here"
+    );
   const result = await db
     .update(stories)
     .set({

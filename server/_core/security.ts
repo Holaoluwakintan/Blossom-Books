@@ -109,13 +109,20 @@ export function contentSecurityPolicy(isProduction: boolean): string {
       "frame-ancestors 'none'",
     ].join("; ");
   }
+  // Analytics origin allowlisted only when explicitly configured
+  // (ANALYTICS_ORIGIN, https origin only); otherwise script-src stays 'self'.
+  const analytics = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(
+    ENV.analyticsOrigin
+  )
+    ? ` ${ENV.analyticsOrigin}`
+    : "";
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${analytics}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' https: data: blob:",
-    "connect-src 'self'",
+    `connect-src 'self'${analytics}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

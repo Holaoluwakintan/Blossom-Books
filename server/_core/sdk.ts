@@ -12,7 +12,10 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { assertJwtSecret, ENV } from "./env";
-import { sessionVersionMatches } from "../safety";
+import {
+  sessionVersionMatches,
+  shouldUpdateLastSignedIn,
+} from "../safety";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -354,10 +357,14 @@ class SDKServer {
       throw ForbiddenError("User not found");
     }
 
-    await db.upsertUser({
-      openId: user.openId,
-      lastSignedIn: signedInAt,
-    });
+    // Throttled: authenticateRequest runs on every API call, so only
+    // rewrite lastSignedIn when it is at least an hour old.
+    if (shouldUpdateLastSignedIn(user.lastSignedIn, signedInAt.getTime())) {
+      await db.upsertUser({
+        openId: user.openId,
+        lastSignedIn: signedInAt,
+      });
+    }
 
     return user;
   }

@@ -150,7 +150,18 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+// Manus preview tooling (runtime injection, debug log collector, JSX source
+// locations) is OFF by default: vitePluginManusRuntime inlines ~365 kB into
+// index.html, which production visitors should never download. Enable it
+// only for a Manus preview build with MANUS_PREVIEW=true.
+const manusPreview = process.env.MANUS_PREVIEW === "true";
+const plugins = [
+  react(),
+  tailwindcss(),
+  ...(manusPreview
+    ? [jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()]
+    : []),
+];
 
 export default defineConfig({
   plugins,
@@ -158,7 +169,6 @@ export default defineConfig({
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),
       "@shared": path.resolve(import.meta.dirname, "shared"),
-      "@assets": path.resolve(import.meta.dirname, "attached_assets"),
     },
   },
   envDir: path.resolve(import.meta.dirname),
@@ -167,6 +177,22 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Stable vendor chunks so app-code changes do not bust the cache
+        // for framework/data libraries, and no single chunk is huge.
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/[\\/](react|react-dom|scheduler|wouter)[\\/]/.test(id))
+            return "vendor-react";
+          if (/[\\/](@tanstack|@trpc|superjson|zod)[\\/]/.test(id))
+            return "vendor-data";
+          if (/[\\/](lucide-react|sonner|@radix-ui)[\\/]/.test(id))
+            return "vendor-ui";
+          return "vendor";
+        },
+      },
+    },
   },
   server: {
     host: true,
