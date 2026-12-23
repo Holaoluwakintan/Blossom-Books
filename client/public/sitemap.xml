@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Static routes only. Replace relative URLs with the production domain
+     at launch, and generate book/journal URLs server-side later. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>/</loc></url>
+  <url><loc>/discover</loc></url>
+  <url><loc>/community</loc></url>
+  <url><loc>/community-guidelines</loc></url>
+  <url><loc>/privacy</loc></url>
+  <url><loc>/terms</loc></url>
+  <url><loc>/copyright</loc></url>
+  <url><loc>/delete-account</loc></url>
+</urlset>

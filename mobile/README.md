@@ -1,6 +1,6 @@
-# Blossom Stories Mobile
+# Blossom Books Mobile
 
-Expo SDK 54 / React Native client for Blossom Stories.
+Expo SDK 54 / React Native client for Blossom Books.
 
 ## Run locally
 

@@ -150,3 +150,29 @@ export function AccountMenu() {
     </div>
   );
 }
+
+/** Site footer with trust/policy links, shown on every shell. */
+export function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="container site-footer-inner">
+        <div>
+          <strong>Blossom Books</strong>
+          <p>
+            A community where Christian writers publish — books by many authors,
+            hosted by Blossom.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <Link href="/discover">Discover</Link>
+          <Link href="/community">Community</Link>
+          <Link href="/community-guidelines">Community Guidelines</Link>
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/terms">Terms of Use</Link>
+          <Link href="/copyright">Copyright &amp; Takedown</Link>
+          <Link href="/delete-account">Delete your account</Link>
+        </nav>
+      </div>
+    </footer>
+  );
+}

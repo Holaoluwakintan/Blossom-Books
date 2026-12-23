@@ -27,7 +27,7 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
-import { AccountMenu, HeaderSearch } from "@/components/AppChrome";
+import { AccountMenu, HeaderSearch, SiteFooter } from "@/components/AppChrome";
 import { shareLink } from "@/lib/share";
 import {
   estimateReadMinutes,
@@ -100,12 +100,12 @@ const categoryStyles = [
 
 function Logo() {
   return (
-    <Link href="/" className="brand-lockup" aria-label="Blossom Stories home">
+    <Link href="/" className="brand-lockup" aria-label="Blossom Books home">
       <span className="brand-mark">
         <span />
       </span>
       <span className="brand-name">
-        Blossom <em>Stories</em>
+        Blossom <em>Books</em>
       </span>
     </Link>
   );
@@ -578,6 +578,7 @@ export function AppShell({
     <div className={`app-shell ${plain ? "app-shell-plain" : ""}`}>
       <AppHeader searchValue={searchValue} setSearchValue={setSearchValue} />
       {children}
+      <SiteFooter />
       <BottomNav />
     </div>
   );
@@ -1142,6 +1143,8 @@ export function BookDetail() {
                         {[1, 2, 3, 4, 5].map(value => (
                           <button
                             type="button"
+                            aria-label={`Rate ${value} out of 5 stars`}
+                            aria-pressed={value === reviewRating}
                             className={value <= reviewRating ? "selected" : ""}
                             onClick={() => setReviewRating(value)}
                             key={value}
@@ -1151,6 +1154,7 @@ export function BookDetail() {
                         ))}
                       </div>
                       <textarea
+                        aria-label="Your review"
                         value={review}
                         onChange={event => setReview(event.target.value)}
                         placeholder="What stayed with you?"
@@ -1400,18 +1404,24 @@ export function Reader() {
             <span>Text size</span>
             <div>
               <button
+                aria-label="Small text size"
+                aria-pressed={fontSize === "small"}
                 className={fontSize === "small" ? "selected" : ""}
                 onClick={() => changeFontSize("small")}
               >
                 A
               </button>
               <button
+                aria-label="Medium text size"
+                aria-pressed={fontSize === "medium"}
                 className={fontSize === "medium" ? "selected" : ""}
                 onClick={() => changeFontSize("medium")}
               >
                 A
               </button>
               <button
+                aria-label="Large text size"
+                aria-pressed={fontSize === "large"}
                 className={fontSize === "large" ? "selected" : ""}
                 onClick={() => changeFontSize("large")}
               >
@@ -1540,6 +1550,7 @@ function CommentPanel({ storyId }: { storyId: number }) {
       {isAuthenticated ? (
         <div className="review-form">
           <textarea
+            aria-label="Your comment"
             value={body}
             onChange={event => setBody(event.target.value)}
             placeholder="Add a thoughtful response"

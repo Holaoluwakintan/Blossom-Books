@@ -2,14 +2,51 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#fbf9f6" />
-    <meta name="description" content="Blossom Stories — a home for Christian stories and the people who write them." />
-    <title>Blossom Stories — Find your next favorite</title>
+    <meta
+      name="description"
+      content="Blossom Books — a community where Christian writers publish. Books and reflections by many authors, hosted by Blossom."
+    />
+    <!-- Canonical/OG URLs use the reserved .example placeholder domain until
+         the production domain is confirmed; replace at launch. og:image
+         stays relative (/og.png) until then. -->
+    <link rel="canonical" href="https://blossombooks.example/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Blossom Books" />
+    <meta
+      property="og:title"
+      content="Blossom Books — Stories that stay with you"
+    />
+    <meta
+      property="og:description"
+      content="A community where Christian writers publish — books and reflections by many authors, hosted by Blossom."
+    />
+    <meta property="og:url" content="https://blossombooks.example/" />
+    <meta property="og:image" content="/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Blossom Books — Stories that stay with you"
+    />
+    <meta
+      name="twitter:description"
+      content="A community where Christian writers publish — books and reflections by many authors, hosted by Blossom."
+    />
+    <meta name="twitter:image" content="/og.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Blossom Books — Stories that stay with you</title>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script defer src="%VITE_ANALYTICS_ENDPOINT%/umami" data-website-id="%VITE_ANALYTICS_WEBSITE_ID"></script>
+    <!-- No analytics script is loaded by default. If analytics is enabled
+         later, add it deliberately (env-gated) and allowlist its origin in
+         the production CSP; see BUILD-LOG Phase 4. -->
   </body>
 </html>

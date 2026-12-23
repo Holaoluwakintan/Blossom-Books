@@ -481,6 +481,18 @@ function ProfileSettings({
             <Check size={15} />
           </button>
         </div>
+        <div className="settings-choice">
+          <div>
+            <strong>Policies</strong>
+            <p>
+              <Link href="/privacy">Privacy Policy</Link> ·{" "}
+              <Link href="/terms">Terms of Use</Link> ·{" "}
+              <Link href="/copyright">Copyright &amp; Takedown</Link> ·{" "}
+              <Link href="/community-guidelines">Community Guidelines</Link> ·{" "}
+              <Link href="/delete-account">Delete your account</Link>
+            </p>
+          </div>
+        </div>
         <BlockedWriters />
         <div className="account-danger-zone">
           <div>

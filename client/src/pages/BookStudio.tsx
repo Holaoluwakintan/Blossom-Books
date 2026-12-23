@@ -245,18 +245,21 @@ export default function BookStudio() {
                 className="w-full rounded-lg border bg-background p-3"
                 value={title}
                 onChange={e => setTitle(e.target.value)}
+                aria-label="Book title"
                 placeholder="Book title"
               />
               <input
                 className="w-full rounded-lg border bg-background p-3"
                 value={subtitle}
                 onChange={e => setSubtitle(e.target.value)}
+                aria-label="Subtitle (optional)"
                 placeholder="Subtitle (optional)"
               />
               <textarea
                 className="w-full rounded-lg border bg-background p-3"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
+                aria-label="Synopsis"
                 placeholder="Synopsis"
                 rows={5}
               />
@@ -265,6 +268,7 @@ export default function BookStudio() {
                   className="w-full rounded-lg border bg-background p-3"
                   value={category}
                   onChange={e => setCategory(e.target.value)}
+                  aria-label="Category"
                   placeholder="Category"
                 />
                 <label className="rounded-lg border bg-background p-3 text-sm">
@@ -296,12 +300,14 @@ export default function BookStudio() {
                 className="w-full rounded-lg border bg-background p-3"
                 value={authorName}
                 onChange={e => setAuthorName(e.target.value)}
+                aria-label="Author name"
                 placeholder="Author name"
               />
               <textarea
                 className="w-full rounded-lg border bg-background p-3"
                 value={authorBio}
                 onChange={e => setAuthorBio(e.target.value)}
+                aria-label="Short author biography"
                 placeholder="Short author biography"
                 rows={3}
               />
@@ -342,6 +348,7 @@ export default function BookStudio() {
                           )
                         )
                       }
+                      aria-label={`Chapter ${index + 1} title`}
                       placeholder="Chapter title"
                     />
                     {chapters.length > 1 && (
@@ -365,6 +372,7 @@ export default function BookStudio() {
                         )
                       )
                     }
+                    aria-label={`Chapter ${index + 1} body`}
                     placeholder="Write this chapter…"
                     rows={9}
                   />

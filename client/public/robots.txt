@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /profile
+Disallow: /library
+Disallow: /notifications
+Disallow: /studio/
+Disallow: /create
+Disallow: /write
+
+Sitemap: /sitemap.xml

@@ -280,12 +280,14 @@ function JournalEditor({
         className="studio-title"
         value={title}
         onChange={event => setTitle(event.target.value)}
+        aria-label="Give your journal a title"
         placeholder="Give your journal a title"
       />
       <textarea
         className="studio-excerpt"
         value={excerpt}
         onChange={event => setExcerpt(event.target.value)}
+        aria-label="A short introduction for your readers"
         placeholder="A short introduction for your readers"
         rows={2}
       />
@@ -294,6 +296,7 @@ function JournalEditor({
         className="studio-body-input"
         value={body}
         onChange={event => setBody(event.target.value)}
+        aria-label="Journal body"
         placeholder={
           "Write from where you are…\n\nLet the first honest sentence be enough."
         }
@@ -324,6 +327,7 @@ function AnnouncementEditor({
         className="studio-announcement-input"
         value={body}
         onChange={event => setBody(event.target.value)}
+        aria-label="What would you like your readers to know?"
         placeholder="What would you like your readers to know?"
         rows={12}
       />

@@ -21,7 +21,7 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
-import { AccountMenu, HeaderSearch } from "@/components/AppChrome";
+import { AccountMenu, HeaderSearch, SiteFooter } from "@/components/AppChrome";
 import { shareLink } from "@/lib/share";
 import { estimateReadMinutes, splitParagraphs } from "@shared/product";
 type Profile = {
@@ -56,13 +56,13 @@ function formatTime(value: string | Date) {
 }
 function setSocialMeta(title: string, description: string) {
   const url = window.location.href;
-  document.title = `${title} · Blossom Stories`;
+  document.title = `${title} · Blossom Books`;
   const values: Array<[string, string, string]> = [
     ["name", "description", description],
     ["property", "og:title", title],
     ["property", "og:description", description],
     ["property", "og:url", url],
-    ["property", "og:site_name", "Blossom Stories"],
+    ["property", "og:site_name", "Blossom Books"],
     ["name", "twitter:card", "summary"],
     ["name", "twitter:title", title],
     ["name", "twitter:description", description],
@@ -79,7 +79,7 @@ function setSocialMeta(title: string, description: string) {
     node.content = content;
   });
   return () => {
-    document.title = "Blossom Stories — Find your next favorite";
+    document.title = "Blossom Books — Find your next favorite";
   };
 }
 async function sharePublicPage(title: string, text: string, url?: string) {
@@ -110,7 +110,7 @@ function CommunityHeader() {
             <span />
           </span>
           <span className="brand-name">
-            Blossom <em>Stories</em>
+            Blossom <em>Books</em>
           </span>
         </Link>
         <nav className="desktop-nav">
@@ -168,6 +168,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="app-shell community-shell">
       <CommunityHeader />
       {children}
+      <SiteFooter />
       <BottomNav />
     </div>
   );
@@ -426,7 +427,10 @@ export default function Community() {
               <div className="composer-card">
                 <div className="composer-top">
                   <span className="mini-label">Create something</span>
-                  <button onClick={() => setComposerOpen(false)}>
+                  <button
+                    onClick={() => setComposerOpen(false)}
+                    aria-label="Close composer"
+                  >
                     <X size={16} />
                   </button>
                 </div>
@@ -451,16 +455,23 @@ export default function Community() {
                     <input
                       value={title}
                       onChange={event => setTitle(event.target.value)}
+                      aria-label="Give your reflection a title"
                       placeholder="Give your reflection a title"
                     />
                     <input
                       value={excerpt}
                       onChange={event => setExcerpt(event.target.value)}
+                      aria-label="A short introduction for your readers"
                       placeholder="A short introduction for your readers"
                     />
                   </>
                 )}
                 <textarea
+                  aria-label={
+                    composerType === "journal"
+                      ? "Journal body"
+                      : "Announcement text"
+                  }
                   value={draft}
                   onChange={event => setDraft(event.target.value)}
                   rows={4}
@@ -663,14 +674,34 @@ function ReportModal({
     "copyright",
     "other",
   ] as const;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
   return (
     <div className="community-modal-backdrop" onClick={onClose}>
-      <div className="report-modal" onClick={event => event.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>
+      <div
+        className="report-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-modal-title"
+        onClick={event => event.stopPropagation()}
+      >
+        <button
+          className="modal-close"
+          onClick={onClose}
+          aria-label="Close report dialog"
+          autoFocus
+        >
           <X size={17} />
         </button>
-        <span className="report-icon">!</span>
-        <h2>Report this content</h2>
+        <span className="report-icon" aria-hidden>
+          !
+        </span>
+        <h2 id="report-modal-title">Report this content</h2>
         <p>Help us keep Blossom safe and constructive.</p>
         {reasons.map(reason => (
           <button
@@ -785,7 +816,7 @@ export function AuthorPage() {
           <div>
             <p className="eyebrow eyebrow-coral">{publicProfile.role}</p>
             <h1>{publicProfile.name}</h1>
-            <p>{profile.user.bio || "Writer on Blossom Stories"}</p>
+            <p>{profile.user.bio || "Writer on Blossom Books"}</p>
             <div className="author-count">
               <strong>{profile.followers}</strong> followers <span>·</span>{" "}
               <strong>{profile.journals.length}</strong> published journals
@@ -962,7 +993,7 @@ export function JournalPage() {
     if (!journal)
       return setSocialMeta(
         "Blossom Journal",
-        "A reflection from the Blossom Stories community."
+        "A reflection from the Blossom Books community."
       );
     return setSocialMeta(journal.title, journal.excerpt);
   }, [journal]);
@@ -1216,6 +1247,11 @@ export function CommunityGuidelines() {
             Reader comments and reviews may enter a pending review state before
             they appear publicly. You can report content from the community
             feed, and our moderators will review reports with care.
+          </p>
+          <p>
+            See also our <Link href="/privacy">Privacy Policy</Link>,{" "}
+            <Link href="/terms">Terms of Use</Link> and{" "}
+            <Link href="/copyright">Copyright &amp; Takedown Policy</Link>.
           </p>
           <Link href="/community" className="button button-primary">
             Return to community <ArrowRight size={16} />

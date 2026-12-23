@@ -22,6 +22,7 @@ import BookStudio from "./pages/BookStudio";
 import AdminBooks from "./pages/AdminBooks";
 import AdminModeration from "./pages/AdminModeration";
 import DeleteAccountPage from "./pages/DeleteAccountPage";
+import { CopyrightPage, PrivacyPage, TermsPage } from "./pages/LegalPages";
 
 function Router() {
   return (
@@ -36,6 +37,9 @@ function Router() {
       <Route path="/admin/moderation" component={AdminModeration} />
       <Route path="/profile" component={ProfilePage} />
       <Route path="/delete-account" component={DeleteAccountPage} />
+      <Route path="/privacy" component={PrivacyPage} />
+      <Route path="/terms" component={TermsPage} />
+      <Route path="/copyright" component={CopyrightPage} />
       <Route path="/community" component={Community} />
       <Route path="/community-guidelines" component={CommunityGuidelines} />
       <Route path="/notifications" component={Notifications} />

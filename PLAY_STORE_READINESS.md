@@ -1,4 +1,4 @@
-# Blossom Stories: Play Store Readiness Plan
+# Blossom Books: Play Store Readiness Plan (formerly Blossom Stories)
 
 **Repository:** `Holaoluwakintan/Blossom-Books`  
 **Assessment:** The current repository is a web application. It is not yet an Android application package and cannot be submitted to Google Play in its present form.
