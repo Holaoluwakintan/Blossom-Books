@@ -158,3 +158,18 @@ sets `APP_BASE_URL` to a reachable URL, and registers
 - Mobile: set `EXPO_PUBLIC_API_URL` to the API origin. Package/bundle IDs
   still use legacy `com.blossomstories.app` (display name Blossom Books);
   renaming is a store-identity decision for delight before Play submission.
+
+## Mobile app (`mobile/`)
+
+Expo SDK 54 / React Native, version 1.1.0. Guest-only for now (no mobile
+sign-in yet): Home/Discover with search + category filter, story pages
+with price/lock state, a real chapter reader (paragraphs, TOC, prev/next,
+persisted font size + on-device progress, server-gated locked chapters
+shown as a buy-on-web notice), a local-only saved library, and a Profile
+tab with live API status and links to the web privacy/terms/guidelines/
+copyright/delete-account pages. In-app purchases are **not** built —
+paid books are bought on the website via Paystack, and selling inside
+the Android app needs a Google Play Billing decision first. Run it with
+`cd mobile && npx -y pnpm@10.4.1 install --frozen-lockfile && cp
+.env.example .env && npx -y pnpm@10.4.1 start` against a running server;
+full details, API-URL rules and Play pointers in `mobile/README.md`.
