@@ -181,15 +181,21 @@ export default defineConfig({
       output: {
         // Stable vendor chunks so app-code changes do not bust the cache
         // for framework/data libraries, and no single chunk is huge.
+        // Only React and the data layer are pinned to vendor chunks;
+        // Rollup places every other dependency. The previous config also
+        // forced all remaining node_modules into vendor/vendor-ui chunks
+        // by regex, which created a circular chunk graph that broke
+        // React's CJS interop at runtime ("Cannot set properties of
+        // undefined (setting 'Activity')" — a blank page in production,
+        // caught by headless-Chromium smoke in Phase 8; curl-only smoke
+        // had missed it). Do not re-add forced vendor buckets without a
+        // rendered-page smoke test.
         manualChunks(id) {
-          if (!id.includes("node_modules")) return undefined;
-          if (/[\\/](react|react-dom|scheduler|wouter)[\\/]/.test(id))
+          if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id))
             return "vendor-react";
           if (/[\\/](@tanstack|@trpc|superjson|zod)[\\/]/.test(id))
             return "vendor-data";
-          if (/[\\/](lucide-react|sonner|@radix-ui)[\\/]/.test(id))
-            return "vendor-ui";
-          return "vendor";
+          return undefined;
         },
       },
     },
