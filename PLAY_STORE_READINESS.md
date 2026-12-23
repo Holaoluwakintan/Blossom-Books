@@ -71,14 +71,14 @@ claims a check that has not run.
    with paid books web-only (check current policy on external links),
    or delay monetisation in the app. Delight's decision; engineering
    follows it.
-3. **Dependency drift breaks bundling.** The mobile lockfile resolves
-   `react-native-screens` 4.28.0 (SDK 54 expects ~4.16.0),
-   `react-native-safe-area-context` 5.10.0 (~5.6.0),
-   `@expo/vector-icons` 14.1.0 (^15.0.3), `react-native` 0.81.4
-   (0.81.5). Typecheck passes but `expo export --platform android`
-   fails in screens codegen. Fix with `expo install` (exact command in
-   `mobile/README.md`), re-verify bundling, add an export step to CI.
-   No EAS build should be attempted before this.
+3. ~~Dependency drift breaks bundling.~~ **Fixed 2026-12-23:**
+   dependencies aligned to the Expo SDK 54 tested set
+   (`react-native` 0.81.5, `react-native-screens` 4.16.0,
+   `react-native-safe-area-context` 5.6.2, `@expo/vector-icons`
+   15.1.1); `expo install --check` clean, typecheck passes, and
+   `expo export` succeeds for both Android (2.99 MB Hermes bundle)
+   and iOS (3.0 MB). CI now runs the Android export. Device/EAS
+   verification is still outstanding (items 5 and 7).
 4. **Production API + identity.** Replace the placeholder production
    `EXPO_PUBLIC_API_URL` with the real HTTPS API origin; replace
    `.example` contact/canonical placeholders; decide the final package
@@ -112,7 +112,7 @@ claims a check that has not run.
 
 ## Suggested order
 
-1. Fix mobile dependency drift; verify `expo export` + run on a device.
+1. ~~Fix mobile dependency drift; verify `expo export`~~ (done 2026-12-23); run on a device.
 2. Decide package ID, production domain/API, contact email.
 3. Decide auth path; build mobile sign-in + account sync + in-app
    deletion; create reviewer account.
@@ -126,7 +126,7 @@ claims a check that has not run.
 | Area | Exit condition | Status |
 |---|---|---|
 | Android packaging | Signed `.aab`, targets API 36+ | Not built; API 36 unverified |
-| Bundling | `expo export` passes | **Failing** (dependency drift) |
+| Bundling | `expo export` passes | **Passing** (Android + iOS, 2026-12-23; device/EAS unverified) |
 | Authentication | Sign-in/out, expiry, reviewer access on Android | Not built (guest-only) |
 | Reader | Discover, read, resume a real published story | Built; local progress only |
 | Library | Saved books sync with account | Local-only |

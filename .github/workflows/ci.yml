@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: pnpm run build
 
-  mobile-typecheck:
+  mobile:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -48,3 +48,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Mobile typecheck
         run: pnpm run typecheck
+      - name: Expo SDK dependency alignment
+        run: ./node_modules/.bin/expo install --check
+      - name: Expo export (Android bundle)
+        run: CI=1 ./node_modules/.bin/expo export --platform android

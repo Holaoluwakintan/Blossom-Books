@@ -101,31 +101,31 @@ and a reviewer account once sign-in exists.
 ## Verify
 
 ```bash
-npx -y pnpm@10.4.1 run typecheck   # tsc --noEmit — passes
-```
-
-CI (`.github/workflows/ci.yml`, `mobile-typecheck` job) runs the same
-frozen install + typecheck once the branch is pushed.
-
-**Known blocker — dependency drift breaks Metro bundling.** The committed
-lockfile resolves some packages past Expo SDK 54's tested set
-(`react-native-screens` 4.28.0 instead of ~4.16.0,
-`react-native-safe-area-context` 5.10.0 instead of ~5.6.0,
-`@expo/vector-icons` 14.1.0 instead of ^15.0.3, `react-native` 0.81.4
-instead of 0.81.5 — see `expo install --check`). Typecheck passes, but
-`expo export --platform android` fails inside
-`react-native-screens`' `SearchBarNativeComponent.ts` codegen
-("The first argument of method blur must be of type React.ElementRef<>").
-This predates the Phase 7 screens. Fix (needs a machine with `pnpm` on
-PATH, e.g. `corepack enable`), then re-verify bundling and add an
-`expo export` step to CI:
-
-```bash
-cd mobile
-npx expo install @expo/vector-icons react-native \
-  react-native-safe-area-context react-native-screens @react-navigation/native
-npx -y pnpm@10.4.1 run typecheck
+npx -y pnpm@10.4.1 install --frozen-lockfile
+npx -y pnpm@10.4.1 run typecheck        # tsc --noEmit
+./node_modules/.bin/expo install --check # SDK 54 dependency alignment
 CI=1 ./node_modules/.bin/expo export --platform android
+CI=1 ./node_modules/.bin/expo export --platform ios
 ```
 
-Do not attempt an EAS/Play build until bundling passes.
+CI (`.github/workflows/ci.yml`, `mobile` job) runs the frozen install,
+typecheck, `expo install --check`, and the Android export once the
+branch is pushed.
+
+**Bundling fixed (2026-12-23).** Dependencies were aligned to Expo
+SDK 54's tested set with `expo install` (delight approved the alignment
+install): `react-native` 0.81.4 → 0.81.5, `react-native-screens`
+4.28.0 → 4.16.0, `react-native-safe-area-context` 5.10.0 → 5.6.2,
+`@expo/vector-icons` 14.1.0 → 15.1.1, and `@react-navigation/native`
+specifier set to the SDK-expected `^7.1.8` (resolved 7.4.1). Ranges for
+screens/safe-area are tilde-pinned (`~4.16.0`, `~5.6.0`) so a future
+install cannot drift past the tested set again. Verified locally:
+`expo install --check` clean ("Dependencies are up to date"),
+typecheck passes, `expo export --platform android` succeeds
+(1,056 modules, 2.99 MB Hermes bundle, 43 assets) and
+`expo export --platform ios` succeeds (3.0 MB Hermes bundle).
+Export output (`dist/`) is gitignored.
+
+Still **not** verified: running on a real device/emulator, an EAS
+build, or the generated Android project's target API level (36) —
+those need a device/EAS run before any Play submission.
