@@ -8,7 +8,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { validateRuntimeConfig } from "./env";
+import { ENV, validateRuntimeConfig } from "./env";
 import { apiRateLimit, securityHeaders } from "./security";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -35,10 +35,22 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
+  // Only trust X-Forwarded-* from the configured number of proxy hops
+  // (TRUST_PROXY env, default 0 = trust nothing).
+  app.set("trust proxy", ENV.trustProxyHops);
   app.use(securityHeaders);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Per-route body limits: 1mb JSON by default. Only the cover upload
+  // (<=5MB image, ~6.7MB base64) gets 7mb, and book saving (up to
+  // 100 chapters x 30k chars) gets 4mb.
+  const jsonDefault = express.json({ limit: "1mb" });
+  const jsonCover = express.json({ limit: "7mb" });
+  const jsonBook = express.json({ limit: "4mb" });
+  app.use((req, res, next) => {
+    if (req.path.includes("uploads.cover")) return jsonCover(req, res, next);
+    if (req.path.includes("writer.saveBook")) return jsonBook(req, res, next);
+    return jsonDefault(req, res, next);
+  });
+  app.use(express.urlencoded({ limit: "100kb", extended: true }));
   registerStorageProxy(app);
   registerOAuthRoutes(app);
   // tRPC API

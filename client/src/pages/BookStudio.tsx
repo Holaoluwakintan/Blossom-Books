@@ -99,7 +99,7 @@ export default function BookStudio() {
       const encoded = String(reader.result).split(",")[1];
       upload.mutate({
         filename: file.name,
-        contentType: file.type,
+        contentType: file.type as "image/jpeg" | "image/png" | "image/webp",
         base64: encoded,
       });
     };

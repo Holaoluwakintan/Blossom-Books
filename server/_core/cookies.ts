@@ -1,48 +1,29 @@
 import type { CookieOptions, Request } from "express";
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-function isIpAddress(host: string) {
-  // Basic IPv4 check and IPv6 presence detection.
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
-  return host.includes(":");
-}
+import { ENV } from "./env";
 
 function isSecureRequest(req: Request) {
   if (req.protocol === "https") return true;
-
+  // Only trust X-Forwarded-Proto when a trusted proxy is configured;
+  // otherwise a direct client could spoof it.
+  if (ENV.trustProxyHops === 0) return false;
   const forwardedProto = req.headers["x-forwarded-proto"];
   if (!forwardedProto) return false;
-
   const protoList = Array.isArray(forwardedProto)
     ? forwardedProto
     : forwardedProto.split(",");
-
   return protoList.some(proto => proto.trim().toLowerCase() === "https");
 }
 
 export function getSessionCookieOptions(
   req: Request
 ): Pick<CookieOptions, "domain" | "httpOnly" | "path" | "sameSite" | "secure"> {
-  // const hostname = req.hostname;
-  // const shouldSetDomain =
-  //   hostname &&
-  //   !LOCAL_HOSTS.has(hostname) &&
-  //   !isIpAddress(hostname) &&
-  //   hostname !== "127.0.0.1" &&
-  //   hostname !== "::1";
-
-  // const domain =
-  //   shouldSetDomain && !hostname.startsWith(".")
-  //     ? `.${hostname}`
-  //     : shouldSetDomain
-  //       ? hostname
-  //       : undefined;
-
   return {
     httpOnly: true,
     path: "/",
-    sameSite: "none",
-    secure: isSecureRequest(req),
+    // Lax (not None): the app is same-origin, so cross-site cookie sending
+    // is not needed and Lax keeps CSRF defence-in-depth.
+    sameSite: "lax",
+    // Secure is forced in production regardless of proxy headers.
+    secure: ENV.isProduction || isSecureRequest(req),
   };
 }

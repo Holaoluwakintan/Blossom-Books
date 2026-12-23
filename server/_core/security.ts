@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { ENV } from "./env";
 
 type RateLimitOptions = { windowMs: number; max: number };
 
@@ -8,6 +9,7 @@ export class RateLimiter {
   private readonly buckets = new Map<string, Bucket>();
   private readonly windowMs: number;
   private readonly max: number;
+  private lastSweep = 0;
 
   constructor({ windowMs, max }: RateLimitOptions) {
     if (windowMs <= 0 || max <= 0)
@@ -20,6 +22,11 @@ export class RateLimiter {
     key: string,
     now = Date.now()
   ): { allowed: boolean; remaining: number; resetAt: number } {
+    // Periodic sweep so spoofed/rotating keys cannot grow the map forever.
+    if (now - this.lastSweep >= this.windowMs) {
+      this.clearExpired(now);
+      this.lastSweep = now;
+    }
     const current = this.buckets.get(key);
     if (!current || current.resetAt <= now) {
       const next = { count: 1, resetAt: now + this.windowMs };
@@ -41,15 +48,79 @@ export class RateLimiter {
       if (bucket.resetAt <= now) this.buckets.delete(key);
     });
   }
+
+  get size() {
+    return this.buckets.size;
+  }
 }
 
 export const apiRateLimiter = new RateLimiter({ windowMs: 60_000, max: 120 });
+export const storageRateLimiter = new RateLimiter({
+  windowMs: 60_000,
+  max: 300,
+});
+
+/**
+ * Resolve the client IP honouring only `trustProxyHops` trusted proxies.
+ * With 0 hops (default) X-Forwarded-For is ignored completely, so a direct
+ * client cannot rotate it to dodge rate limits. With N hops, the client is
+ * the entry N steps back from the socket in the XFF chain.
+ */
+export function resolveClientIp(
+  forwardedFor: string | string[] | undefined,
+  socketIp: string | undefined,
+  trustProxyHops: number
+): string {
+  const socket = socketIp || "unknown";
+  if (trustProxyHops <= 0) return socket;
+  const header = Array.isArray(forwardedFor)
+    ? forwardedFor.join(",")
+    : forwardedFor;
+  if (!header) return socket;
+  const chain = header
+    .split(",")
+    .map(part => part.trim())
+    .filter(Boolean);
+  chain.push(socket);
+  const index = Math.max(0, chain.length - 1 - trustProxyHops);
+  return chain[index] || socket;
+}
 
 export function getRequestKey(req: Request) {
-  const forwarded = req.headers["x-forwarded-for"];
-  const ip =
-    typeof forwarded === "string" ? forwarded.split(",")[0]?.trim() : req.ip;
-  return ip || "unknown";
+  return resolveClientIp(
+    req.headers["x-forwarded-for"],
+    req.socket?.remoteAddress || req.ip,
+    ENV.trustProxyHops
+  );
+}
+
+export function contentSecurityPolicy(isProduction: boolean): string {
+  if (!isProduction) {
+    // Vite dev server: HMR needs inline/eval scripts and a websocket.
+    return [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' https: data: blob:",
+      "connect-src 'self' ws: wss: https:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
+    ].join("; ");
+  }
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' https: data: blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
 }
 
 export function securityHeaders(
@@ -64,19 +135,37 @@ export function securityHeaders(
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()"
   );
-  next();
-}
-
-export function apiRateLimit(req: Request, res: Response, next: NextFunction) {
-  const result = apiRateLimiter.check(getRequestKey(req));
-  res.setHeader("X-RateLimit-Limit", "120");
-  res.setHeader("X-RateLimit-Remaining", String(result.remaining));
-  res.setHeader("X-RateLimit-Reset", String(Math.ceil(result.resetAt / 1000)));
-  if (!result.allowed) {
-    res
-      .status(429)
-      .json({ error: "Too many requests. Please try again shortly." });
-    return;
+  res.setHeader(
+    "Content-Security-Policy",
+    contentSecurityPolicy(ENV.isProduction)
+  );
+  if (ENV.isProduction) {
+    res.setHeader(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains"
+    );
   }
   next();
 }
+
+function rateLimitMiddleware(limiter: RateLimiter, limit: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = limiter.check(getRequestKey(req));
+    res.setHeader("X-RateLimit-Limit", String(limit));
+    res.setHeader("X-RateLimit-Remaining", String(result.remaining));
+    res.setHeader(
+      "X-RateLimit-Reset",
+      String(Math.ceil(result.resetAt / 1000))
+    );
+    if (!result.allowed) {
+      res
+        .status(429)
+        .json({ error: "Too many requests. Please try again shortly." });
+      return;
+    }
+    next();
+  };
+}
+
+export const apiRateLimit = rateLimitMiddleware(apiRateLimiter, 120);
+export const storageRateLimit = rateLimitMiddleware(storageRateLimiter, 300);

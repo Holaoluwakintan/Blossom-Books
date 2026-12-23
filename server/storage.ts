@@ -22,7 +22,8 @@ function normalizeKey(relKey: string): string {
 }
 
 function appendHashSuffix(relKey: string): string {
-  const hash = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  // 128-bit random suffix: cover keys must not be enumerable.
+  const hash = crypto.randomUUID().replace(/-/g, "");
   const lastDot = relKey.lastIndexOf(".");
   if (lastDot === -1) return `${relKey}_${hash}`;
   return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
@@ -96,4 +97,26 @@ export async function storageGetSignedUrl(relKey: string): Promise<string> {
 
   const { url } = (await resp.json()) as { url: string };
   return url;
+}
+
+/**
+ * Best-effort object deletion via the Forge storage API, following the
+ * same v1/storage/* pattern as the presign endpoints. The delete route is
+ * not exercised by the template code, so callers must treat failure as
+ * non-fatal (log and continue) — account deletion never blocks on this.
+ */
+export async function storageDelete(relKey: string): Promise<boolean> {
+  const { forgeUrl, forgeKey } = getForgeConfig();
+  const key = normalizeKey(relKey);
+  const deleteUrl = new URL("v1/storage/delete", forgeUrl + "/");
+  deleteUrl.searchParams.set("path", key);
+  const resp = await fetch(deleteUrl, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${forgeKey}` },
+  });
+  if (!resp.ok) {
+    const msg = await resp.text().catch(() => resp.statusText);
+    throw new Error(`Storage delete failed (${resp.status}): ${msg}`);
+  }
+  return true;
 }

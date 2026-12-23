@@ -1,5 +1,12 @@
 export const COOKIE_NAME = "app_session_id";
+/** @deprecated Sessions are 30 days now; kept only for old imports. */
 export const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
+/**
+ * Session lifetime: 30 days. Long enough that readers are not signed out
+ * constantly, short enough that a leaked token does not grant a year of
+ * access. Logout/deletion also revoke immediately via sessionVersion.
+ */
+export const SESSION_MS = 1000 * 60 * 60 * 24 * 30;
 export const AXIOS_TIMEOUT_MS = 30_000;
 export const UNAUTHED_ERR_MSG = "Please login (10001)";
 export const NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";

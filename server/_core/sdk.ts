@@ -1,7 +1,7 @@
 import {
   AXIOS_TIMEOUT_MS,
   COOKIE_NAME,
-  ONE_YEAR_MS,
+  SESSION_MS,
   decodeOAuthState,
 } from "@shared/const";
 import { ForbiddenError } from "@shared/_core/errors";
@@ -11,7 +11,8 @@ import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
-import { ENV } from "./env";
+import { assertJwtSecret, ENV } from "./env";
+import { sessionVersionMatches } from "../safety";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -27,6 +28,8 @@ export type SessionPayload = {
   openId: string;
   appId: string;
   name: string;
+  /** Session version at issue time; must match users.sessionVersion. */
+  sv?: number;
 };
 
 const EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
@@ -159,8 +162,8 @@ class SDKServer {
   }
 
   private getSessionSecret() {
-    const secret = ENV.cookieSecret;
-    return new TextEncoder().encode(secret);
+    assertJwtSecret();
+    return new TextEncoder().encode(ENV.cookieSecret);
   }
 
   /**
@@ -170,13 +173,18 @@ class SDKServer {
    */
   async createSessionToken(
     openId: string,
-    options: { expiresInMs?: number; name?: string } = {}
+    options: {
+      expiresInMs?: number;
+      name?: string;
+      sessionVersion?: number;
+    } = {}
   ): Promise<string> {
     return this.signSession(
       {
         openId,
         appId: ENV.appId,
         name: options.name || "",
+        sv: options.sessionVersion ?? 0,
       },
       options
     );
@@ -187,7 +195,7 @@ class SDKServer {
     options: { expiresInMs?: number } = {}
   ): Promise<string> {
     const issuedAt = Date.now();
-    const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
+    const expiresInMs = options.expiresInMs ?? SESSION_MS;
     const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1000);
     const secretKey = this.getSessionSecret();
 
@@ -195,15 +203,19 @@ class SDKServer {
       openId: payload.openId,
       appId: payload.appId,
       name: payload.name,
+      sv: payload.sv ?? 0,
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
       .setExpirationTime(expirationSeconds)
       .sign(secretKey);
   }
 
-  async verifySession(
-    cookieValue: string | undefined | null
-  ): Promise<{ openId: string; appId: string; name: string } | null> {
+  async verifySession(cookieValue: string | undefined | null): Promise<{
+    openId: string;
+    appId: string;
+    name: string;
+    sv?: number;
+  } | null> {
     if (!cookieValue) {
       console.warn("[Auth] Missing session cookie");
       return null;
@@ -214,7 +226,7 @@ class SDKServer {
       const { payload } = await jwtVerify(cookieValue, secretKey, {
         algorithms: ["HS256"],
       });
-      const { openId, appId, name } = payload as Record<string, unknown>;
+      const { openId, appId, name, sv } = payload as Record<string, unknown>;
 
       if (
         !isNonEmptyString(openId) ||
@@ -225,10 +237,18 @@ class SDKServer {
         return null;
       }
 
+      // A token minted for a different app (same JWT_SECRET reused across
+      // Manus apps) must not authenticate here.
+      if (!ENV.appId || appId !== ENV.appId) {
+        console.warn("[Auth] Session appId does not match this app");
+        return null;
+      }
+
       return {
         openId,
         appId,
         name,
+        sv: typeof sv === "number" ? sv : undefined,
       };
     } catch (error) {
       console.warn("[Auth] Session verification failed", String(error));
@@ -267,8 +287,10 @@ class SDKServer {
 
     // 2. Fallback to the Authorization header (Preview auto-login via
     //    sessionStorage), used when the browser blocks iframe cookies such as
-    //    Safari ITP, private browsing, or iOS/Android WebView.
-    if (!sessionToken) {
+    //    Safari ITP, private browsing, or iOS/Android WebView. This mirror
+    //    is a token-theft risk, so it is accepted ONLY when explicitly
+    //    enabled via ALLOW_SESSION_STORAGE_TOKEN_MIRROR (Manus preview).
+    if (!sessionToken && ENV.allowSessionStorageTokenMirror) {
       const authHeader = req.headers.authorization;
       if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
         sessionToken = authHeader.slice(7);
@@ -294,10 +316,26 @@ class SDKServer {
     const signedInAt = new Date();
     let user = await db.getUserByOpenId(sessionUserId);
 
+    if (user) {
+      // Revocation: logout/deletion bump sessionVersion, killing old tokens.
+      if (!sessionVersionMatches(session.sv, user.sessionVersion ?? 0)) {
+        throw ForbiddenError("Session has been revoked");
+      }
+    } else {
+      // Deleted accounts are tombstoned and must never be re-provisioned
+      // by a still-valid old token.
+      if (await db.isDeletedIdentity(sessionUserId)) {
+        throw ForbiddenError("Account has been deleted");
+      }
+    }
+
     // If user not in DB, sync from OAuth server automatically
     if (!user) {
       try {
         const userInfo = await this.getUserInfoWithJwt(sessionToken ?? "");
+        if (await db.isDeletedIdentity(userInfo.openId)) {
+          throw ForbiddenError("Account has been deleted");
+        }
         await db.upsertUser({
           openId: userInfo.openId,
           name: userInfo.name || null,
@@ -343,7 +381,13 @@ function buildCronUser(
     name: userInfo.name || "Manus Scheduled Task",
     email: null,
     loginMethod: null,
+    bio: null,
+    location: null,
+    website: null,
+    profileVisibility: "public",
+    emailNotifications: 1,
     role: "user",
+    sessionVersion: 0,
     createdAt: now,
     updatedAt: now,
     lastSignedIn: now,

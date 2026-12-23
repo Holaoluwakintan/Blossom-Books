@@ -1,6 +1,6 @@
 import {
   COOKIE_NAME,
-  ONE_YEAR_MS,
+  SESSION_MS,
   OAUTH_STATE_COOKIE,
   decodeOAuthState,
 } from "@shared/const";
@@ -51,6 +51,15 @@ export function registerOAuthRoutes(app: Express) {
         return;
       }
 
+      // A deleted identity cannot sign back in with the same account.
+      if (await db.isDeletedIdentity(userInfo.openId)) {
+        res.status(403).json({
+          error:
+            "This account was deleted and cannot be restored. Please contact support if this is a mistake.",
+        });
+        return;
+      }
+
       await db.upsertUser({
         openId: userInfo.openId,
         name: userInfo.name || null,
@@ -59,15 +68,17 @@ export function registerOAuthRoutes(app: Express) {
         lastSignedIn: new Date(),
       });
 
+      const account = await db.getUserByOpenId(userInfo.openId);
       const sessionToken = await sdk.createSessionToken(userInfo.openId, {
         name: userInfo.name || "",
-        expiresInMs: ONE_YEAR_MS,
+        expiresInMs: SESSION_MS,
+        sessionVersion: account?.sessionVersion ?? 0,
       });
 
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, {
         ...cookieOptions,
-        maxAge: ONE_YEAR_MS,
+        maxAge: SESSION_MS,
       });
 
       res.redirect(302, "/");

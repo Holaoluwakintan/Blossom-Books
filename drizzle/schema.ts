@@ -23,6 +23,9 @@ export const users = mysqlTable("users", {
     .notNull(),
   emailNotifications: int("emailNotifications").default(1).notNull(),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  // Bumped on logout and account deletion so previously issued session
+  // tokens (which carry this value as the `sv` claim) stop working.
+  sessionVersion: int("sessionVersion").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -335,3 +338,34 @@ export type InsertStory = typeof stories.$inferInsert;
 export type StoryChapter = typeof storyChapters.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
 export type Journal = typeof journals.$inferSelect;
+
+/**
+ * Tombstones for deleted accounts. A deleted openId must never be
+ * auto-re-provisioned by a still-valid old session token or a fresh OAuth
+ * login with the same identity.
+ */
+export const deletedIdentities = mysqlTable("deletedIdentities", {
+  id: int("id").autoincrement().primaryKey(),
+  openId: varchar("openId", { length: 64 }).notNull().unique(),
+  deletedAt: timestamp("deletedAt").defaultNow().notNull(),
+});
+
+/** Registry of uploaded book covers: enables per-user quotas and deleting
+ * the stored objects when an account is deleted. */
+export const coverUploads = mysqlTable(
+  "coverUploads",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    storageKey: varchar("storageKey", { length: 512 }).notNull().unique(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    userCreated: index("cover_uploads_user_created_idx").on(
+      table.userId,
+      table.createdAt
+    ),
+  })
+);

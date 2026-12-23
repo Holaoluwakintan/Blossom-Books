@@ -44,9 +44,17 @@ const trpcClient = trpc.createClient({
       transformer: superjson,
       headers() {
         // Preview auto-login fallback: when the browser blocks iframe cookies
-        // (Safari ITP / private browsing / WebView), the runtime mirrors the
-        // session into sessionStorage so we can forward it as a Bearer token.
-        // The regular OAuth cookie flow keeps working and takes priority server-side.
+        // (Safari ITP / private browsing / WebView), the Manus runtime mirrors
+        // the session into sessionStorage so we can forward it as a Bearer
+        // token. A token in web storage is stealable by any XSS, so this is
+        // OFF unless the build explicitly sets
+        // VITE_ALLOW_SESSION_STORAGE_TOKEN_MIRROR=true (Manus preview only;
+        // the server must also set ALLOW_SESSION_STORAGE_TOKEN_MIRROR=true).
+        if (
+          import.meta.env.VITE_ALLOW_SESSION_STORAGE_TOKEN_MIRROR !== "true"
+        ) {
+          return {};
+        }
         try {
           const raw = sessionStorage.getItem("manus-cookie");
           if (raw) {

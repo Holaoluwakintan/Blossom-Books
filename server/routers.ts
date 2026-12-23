@@ -6,9 +6,12 @@ import {
   adminProcedure,
   protectedProcedure,
   publicProcedure,
+  rateLimited,
   router,
 } from "./_core/trpc";
+import { REPORT_TARGET_TYPES, toSelfUser } from "./safety";
 import {
+  bumpSessionVersion,
   createAnnouncement,
   createComment,
   createJournal,
@@ -51,8 +54,14 @@ import {
 export const appRouter = router({
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
-    logout: publicProcedure.mutation(({ ctx }) => {
+    // Caller's own safe fields only — never openId/loginMethod/sessionVersion.
+    me: publicProcedure.query(opts =>
+      opts.ctx.user ? toSelfUser(opts.ctx.user) : null
+    ),
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      // Revoke outstanding tokens server-side, not just clear the cookie.
+      // This signs the account out on every device.
+      if (ctx.user) await bumpSessionVersion(ctx.user.id);
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
@@ -98,6 +107,7 @@ export const appRouter = router({
         saveStoryForUser(ctx.user.id, input.storyId)
       ),
     review: protectedProcedure
+      .use(rateLimited("review", 30, 3_600_000))
       .input(
         z.object({
           storyId: z.number().int().positive(),
@@ -109,6 +119,7 @@ export const appRouter = router({
         createReview(ctx.user.id, input.storyId, input.rating, input.body)
       ),
     comment: protectedProcedure
+      .use(rateLimited("comment", 30, 3_600_000))
       .input(
         z.object({
           storyId: z.number().int().positive(),
@@ -153,12 +164,14 @@ export const appRouter = router({
       .input(z.object({ mode: z.enum(["following", "discover"]) }))
       .query(({ ctx, input }) => getCommunityFeed(ctx.user?.id, input.mode)),
     journalBySlug: publicProcedure
-      .input(z.object({ slug: z.string().min(1) }))
+      .input(z.object({ slug: z.string().trim().min(1).max(180) }))
       .query(({ input }) => getPublicJournal(input.slug)),
     toggleFollow: protectedProcedure
+      .use(rateLimited("follow", 60, 3_600_000))
       .input(z.object({ writerId: z.number().int().positive() }))
       .mutation(({ ctx, input }) => toggleFollow(ctx.user.id, input.writerId)),
     createJournal: protectedProcedure
+      .use(rateLimited("journal", 20, 3_600_000))
       .input(
         z.object({
           title: z.string().trim().min(1).max(220),
@@ -177,6 +190,7 @@ export const appRouter = router({
         )
       ),
     createAnnouncement: protectedProcedure
+      .use(rateLimited("announcement", 20, 3_600_000))
       .input(
         z.object({
           body: z.string().trim().min(1).max(2000),
@@ -193,9 +207,10 @@ export const appRouter = router({
       markNotificationsRead(ctx.user.id)
     ),
     report: protectedProcedure
+      .use(rateLimited("report", 20, 3_600_000))
       .input(
         z.object({
-          targetType: z.string().min(1),
+          targetType: z.enum(REPORT_TARGET_TYPES),
           targetId: z.number().int().positive(),
           reason: z.enum([
             "harassment",
@@ -233,7 +248,19 @@ export const appRouter = router({
           category: z.string().trim().min(1).max(120),
           authorName: z.string().trim().min(1).max(180),
           authorBio: z.string().max(2000).optional(),
-          coverUrl: z.string().url().optional(),
+          // Own uploaded cover path or an https URL; ownership/protocol
+          // are enforced again in the data layer.
+          coverUrl: z
+            .string()
+            .trim()
+            .max(2048)
+            .refine(
+              value =>
+                value.startsWith("/manus-storage/blossom-covers/") ||
+                value.startsWith("https://"),
+              "Cover must be an uploaded image or an https URL"
+            )
+            .optional(),
           chapters: z
             .array(
               z.object({
@@ -271,6 +298,7 @@ export const appRouter = router({
         previewWriterDraft(ctx.user.id, input.type, input.id)
       ),
     publish: protectedProcedure
+      .use(rateLimited("publish", 20, 3_600_000))
       .input(
         z.object({
           type: z.enum(["journal", "announcement"]),
@@ -314,11 +342,13 @@ export const appRouter = router({
   }),
   uploads: router({
     cover: protectedProcedure
+      .use(rateLimited("cover-upload", 30, 3_600_000))
       .input(
         z.object({
           filename: z.string().min(1).max(180),
-          contentType: z.string(),
-          base64: z.string().min(1),
+          contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+          // 5MB binary is ~6.7MB base64; bound it at the router too.
+          base64: z.string().min(1).max(7_200_000),
         })
       )
       .mutation(({ ctx, input }) =>
