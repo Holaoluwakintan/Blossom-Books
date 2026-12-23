@@ -18,6 +18,21 @@ export default function AdminModeration() {
       toast.success("Review decision saved");
     },
   });
+  const reportsQuery = trpc.admin.reports.useQuery({ status: "open" });
+  const actionReport = trpc.admin.actionReport.useMutation({
+    onSuccess: (_, input) => {
+      void utils.admin.reports.invalidate();
+      void utils.admin.moderation.invalidate();
+      toast.success(
+        input.action === "hide"
+          ? "Content hidden and report closed"
+          : input.action === "dismiss"
+            ? "Report dismissed"
+            : "Report resolved"
+      );
+    },
+    onError: error => toast.error(error.message),
+  });
   if (query.isLoading)
     return (
       <div className="min-h-screen grid place-items-center">
@@ -44,6 +59,69 @@ export default function AdminModeration() {
             the public reading room.
           </p>
         </header>
+        <section className="space-y-4">
+          <h2 className="text-2xl font-serif">Open reports</h2>
+          {reportsQuery.isLoading && (
+            <p className="rounded-xl border p-6 text-muted-foreground">
+              Loading reports…
+            </p>
+          )}
+          {!reportsQuery.isLoading && !reportsQuery.data?.length && (
+            <p className="rounded-xl border p-6 text-muted-foreground">
+              No open reports. The community is at peace.
+            </p>
+          )}
+          {reportsQuery.data?.map(report => (
+            <article className="rounded-xl border bg-card p-5" key={report.id}>
+              <p className="text-sm text-muted-foreground">
+                {report.targetType} #{report.targetId} · {report.reason} ·
+                reported by {report.reporter.name ?? "Reader"}
+                {report.reporter.email
+                  ? ` (${report.reporter.email})`
+                  : ""} · {new Date(report.createdAt).toLocaleDateString()}
+              </p>
+              {report.targetSummary && (
+                <blockquote className="mt-3 border-l-4 pl-4 leading-7">
+                  {report.targetSummary}
+                </blockquote>
+              )}
+              {report.note && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Reporter note: {report.note}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  className="button button-primary"
+                  disabled={actionReport.isPending}
+                  onClick={() =>
+                    actionReport.mutate({ id: report.id, action: "hide" })
+                  }
+                >
+                  <X size={15} /> Hide content
+                </button>
+                <button
+                  className="button button-outline"
+                  disabled={actionReport.isPending}
+                  onClick={() =>
+                    actionReport.mutate({ id: report.id, action: "resolve" })
+                  }
+                >
+                  <Check size={15} /> Resolve (keep content)
+                </button>
+                <button
+                  className="button button-outline"
+                  disabled={actionReport.isPending}
+                  onClick={() =>
+                    actionReport.mutate({ id: report.id, action: "dismiss" })
+                  }
+                >
+                  Dismiss
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
         <section className="space-y-4">
           <h2 className="text-2xl font-serif">Pending comments</h2>
           {!data?.comments.length && (

@@ -61,6 +61,45 @@ export default function BookStudio() {
     onError: error => toast.error(error.message),
   });
 
+  const [selectedStatus, setSelectedStatus] = useState<string>();
+  const [selectedNote, setSelectedNote] = useState<string | null>();
+  const [loadingBook, setLoadingBook] = useState(false);
+  const loadBook = async (id: number) => {
+    // Load the full manuscript (chapters included) so re-saving can never
+    // clobber existing chapters with the default empty chapter.
+    setLoadingBook(true);
+    try {
+      const book = await utils.writer.book.fetch({ id });
+      if (!book) {
+        toast.error("Book not found");
+        return;
+      }
+      setBookId(book.id);
+      setTitle(book.title);
+      setSubtitle(book.subtitle ?? "");
+      setDescription(book.description);
+      setCategory(book.category);
+      setAuthorName(book.authorName);
+      setAuthorBio(book.authorBio ?? "");
+      setCoverUrl(book.coverUrl ?? "");
+      setSelectedStatus(book.status);
+      setSelectedNote(book.adminNote);
+      setChapters(
+        book.chapters.length
+          ? book.chapters.map(chapter => ({
+              title: chapter.title,
+              body: chapter.body,
+            }))
+          : [{ title: "Chapter One", body: "" }]
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not load this book"
+      );
+    } finally {
+      setLoadingBook(false);
+    }
+  };
   const reset = () => {
     setBookId(undefined);
     setTitle("");
@@ -69,6 +108,8 @@ export default function BookStudio() {
     setCategory("Christian Fiction");
     setAuthorBio("");
     setCoverUrl("");
+    setSelectedStatus(undefined);
+    setSelectedNote(undefined);
     setChapters([{ title: "Chapter One", body: "" }]);
   };
   const saveDraft = () =>
@@ -180,6 +221,22 @@ export default function BookStudio() {
             </button>
           </div>
         </header>
+        {bookId && selectedStatus && (
+          <section className="mb-6 rounded-2xl border bg-card p-5">
+            <p className="text-sm">
+              Status: <strong className="capitalize">{selectedStatus}</strong>
+              {selectedStatus === "pending" &&
+                " — with Blossom's editors for review."}
+              {selectedStatus === "published" &&
+                " — live in the reading room. Saving changes returns it to draft."}
+            </p>
+            {selectedStatus === "rejected" && selectedNote && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Editor's note: {selectedNote}
+              </p>
+            )}
+          </section>
+        )}
         <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
           <section className="space-y-5">
             <div className="rounded-2xl border bg-card p-5 space-y-4">
@@ -325,20 +382,15 @@ export default function BookStudio() {
                   <button
                     className="block w-full rounded-lg border p-3 text-left hover:bg-muted"
                     key={book.id}
-                    onClick={() => {
-                      setBookId(book.id);
-                      setTitle(book.title);
-                      setSubtitle(book.subtitle ?? "");
-                      setDescription(book.description);
-                      setCategory(book.category);
-                      setAuthorName(book.authorName);
-                      setAuthorBio(book.authorBio ?? "");
-                      setCoverUrl(book.coverUrl ?? "");
-                    }}
+                    disabled={loadingBook}
+                    onClick={() => void loadBook(book.id)}
                   >
                     <strong className="block">{book.title}</strong>
                     <span className="text-xs capitalize text-muted-foreground">
                       {book.status}
+                      {book.status === "rejected" && book.adminNote
+                        ? " · editor note inside"
+                        : ""}
                     </span>
                   </button>
                 ))}

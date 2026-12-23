@@ -64,6 +64,13 @@
       "when": 1798042016407,
       "tag": "0008_phase1_security",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1798042326687,
+      "tag": "0009_phase2_safety_moderation",
+      "breakpoints": true
     }
   ]
 }

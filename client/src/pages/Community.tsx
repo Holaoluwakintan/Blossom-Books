@@ -250,7 +250,7 @@ function FeedCard({
   onReport,
 }: {
   item: FeedItem;
-  onReport: (id: number) => void;
+  onReport: (target: { id: number; kind: FeedItem["kind"] }) => void;
 }) {
   const href =
     item.kind === "journal"
@@ -279,7 +279,7 @@ function FeedCard({
         <button
           className="feed-more"
           aria-label="Report this content"
-          onClick={() => onReport(item.id)}
+          onClick={() => onReport({ id: item.id, kind: item.kind })}
         >
           <MoreHorizontal size={17} />
         </button>
@@ -329,7 +329,10 @@ export default function Community() {
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
   const [draft, setDraft] = useState("");
-  const [reportId, setReportId] = useState<number | null>(null);
+  const [reportTarget, setReportTarget] = useState<{
+    id: number;
+    kind: FeedItem["kind"];
+  } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const feedQuery = trpc.community.feed.useQuery({ mode: tab });
   const profilesQuery = trpc.community.profiles.useQuery();
@@ -536,8 +539,8 @@ export default function Community() {
               <FeedCard
                 key={item.id}
                 item={item}
-                onReport={id => {
-                  setReportId(id);
+                onReport={target => {
+                  setReportTarget(target);
                   setReportOpen(true);
                 }}
               />
@@ -609,12 +612,12 @@ export default function Community() {
       </main>
       {reportOpen && (
         <ReportModal
-          targetId={reportId ?? 0}
+          targetId={reportTarget?.id ?? 0}
           onClose={() => setReportOpen(false)}
           onSubmit={reason =>
             reportMutation.mutate({
-              targetType: "journal",
-              targetId: reportId ?? 0,
+              targetType: reportTarget?.kind ?? "journal",
+              targetId: reportTarget?.id ?? 0,
               reason,
             })
           }
@@ -679,6 +682,29 @@ function ReportModal({
 export function AuthorPage() {
   const [, params] = useRoute("/authors/:slug");
   const profileId = Number(params?.slug);
+  const { user, isAuthenticated } = useAuth();
+  const utils = trpc.useUtils();
+  const blockedQuery = trpc.community.listBlocked.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+  const isBlocked = Boolean(
+    blockedQuery.data?.some(entry => entry.id === profileId)
+  );
+  const blockMutation = trpc.community.block.useMutation({
+    onSuccess: () => {
+      void utils.community.listBlocked.invalidate();
+      void utils.community.feed.invalidate();
+      toast("Writer blocked. You will no longer see their posts.");
+    },
+    onError: error => toast(error.message || "Could not block this writer"),
+  });
+  const unblockMutation = trpc.community.unblock.useMutation({
+    onSuccess: () => {
+      void utils.community.listBlocked.invalidate();
+      toast("Writer unblocked.");
+    },
+    onError: error => toast(error.message || "Could not unblock this writer"),
+  });
   const profileQuery = trpc.community.author.useQuery(
     { id: profileId },
     { enabled: Number.isFinite(profileId) }
@@ -703,6 +729,23 @@ export function AuthorPage() {
           <div className="community-empty">
             <Users size={24} />
             <h3>Writer not found</h3>
+            <Link href="/community" className="button button-outline">
+              Back to community
+            </Link>
+          </div>
+        </main>
+      </Shell>
+    );
+  if (profile.isPrivate)
+    return (
+      <Shell>
+        <main className="container page-main">
+          <div className="community-empty">
+            <Users size={24} />
+            <h3>
+              {profile.user.name ?? "This writer"} keeps their profile private
+            </h3>
+            <p>Their journals, books and details are only visible to them.</p>
             <Link href="/community" className="button button-outline">
               Back to community
             </Link>
@@ -738,13 +781,28 @@ export function AuthorPage() {
               <strong>{profile.journals.length}</strong> published journals
             </div>
           </div>
-          <FollowButton
-            profile={publicProfile}
-            onChanged={() => {
-              void profilesQuery.refetch();
-              void profileQuery.refetch();
-            }}
-          />
+          <div>
+            <FollowButton
+              profile={publicProfile}
+              onChanged={() => {
+                void profilesQuery.refetch();
+                void profileQuery.refetch();
+              }}
+            />
+            {isAuthenticated && user?.id !== profileId && (
+              <button
+                className="button button-outline"
+                disabled={blockMutation.isPending || unblockMutation.isPending}
+                onClick={() =>
+                  isBlocked
+                    ? unblockMutation.mutate({ userId: profileId })
+                    : blockMutation.mutate({ userId: profileId })
+                }
+              >
+                {isBlocked ? "Unblock writer" : "Block writer"}
+              </button>
+            )}
+          </div>
         </section>
         <div className="author-tabs">
           <span className="active">Published work</span>

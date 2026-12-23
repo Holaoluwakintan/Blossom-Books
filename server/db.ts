@@ -13,12 +13,14 @@ import { TRPCError } from "@trpc/server";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   announcements,
+  blocks,
   comments,
   coverUploads,
   deletedIdentities,
   follows,
   InsertUser,
   journals,
+  moderationAuditLog,
   notifications,
   readingProgress,
   reports,
@@ -30,11 +32,15 @@ import {
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import {
+  capFanout,
   coverStorageKey,
+  filterBlockedAuthors,
+  isPrivateAuthorHidden,
   isReportTargetType,
   likeContains,
   sniffImage,
   validateCoverUrl,
+  withinCooldown,
   type ReportTargetType,
 } from "./safety";
 import { storageDelete, storagePut } from "./storage";
@@ -202,6 +208,199 @@ export async function bumpSessionVersion(userId: number) {
   return { success: true as const };
 }
 
+export async function getBlockedIds(
+  userId: number | undefined
+): Promise<Set<number>> {
+  if (!userId) return new Set();
+  const db = await getDb();
+  if (!db) return new Set();
+  const rows = await db
+    .select({ blockedId: blocks.blockedId })
+    .from(blocks)
+    .where(eq(blocks.blockerId, userId));
+  return new Set(rows.map(row => row.blockedId));
+}
+
+export async function isBlockedEitherWay(a: number, b: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select({ id: blocks.id })
+    .from(blocks)
+    .where(
+      or(
+        and(eq(blocks.blockerId, a), eq(blocks.blockedId, b)),
+        and(eq(blocks.blockerId, b), eq(blocks.blockedId, a))
+      )
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function blockUser(blockerId: number, blockedId: number) {
+  const db = await getDb();
+  if (!db) return { success: false as const };
+  if (blockerId === blockedId) fail("BAD_REQUEST", "You cannot block yourself");
+  const target = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, blockedId))
+    .limit(1);
+  if (!target[0]) fail("NOT_FOUND", "Writer not found");
+  await db
+    .insert(blocks)
+    .values({ blockerId, blockedId })
+    .onDuplicateKeyUpdate({ set: { blockedId } });
+  // Blocking also severs follows in both directions.
+  await db
+    .delete(follows)
+    .where(
+      or(
+        and(
+          eq(follows.followerId, blockerId),
+          eq(follows.followingId, blockedId)
+        ),
+        and(
+          eq(follows.followerId, blockedId),
+          eq(follows.followingId, blockerId)
+        )
+      )
+    );
+  return { success: true as const, blocked: true as const };
+}
+
+export async function unblockUser(blockerId: number, blockedId: number) {
+  const db = await getDb();
+  if (!db) return { success: false as const };
+  await db
+    .delete(blocks)
+    .where(
+      and(eq(blocks.blockerId, blockerId), eq(blocks.blockedId, blockedId))
+    );
+  return { success: true as const, blocked: false as const };
+}
+
+export async function listBlockedUsers(blockerId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      blockedAt: blocks.createdAt,
+    })
+    .from(blocks)
+    .innerJoin(users, eq(blocks.blockedId, users.id))
+    .where(eq(blocks.blockerId, blockerId))
+    .orderBy(desc(blocks.createdAt));
+}
+
+export async function writeAuditLog(
+  adminId: number,
+  action: string,
+  targetType: string,
+  targetId: number,
+  note?: string
+) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.insert(moderationAuditLog).values({
+      adminId,
+      action,
+      targetType,
+      targetId,
+      note: note || null,
+    });
+  } catch (error) {
+    console.error("[Moderation] Failed to write audit log:", error);
+  }
+}
+
+export const PUBLISH_COOLDOWN_MS = 60_000;
+
+/** Per-user publish cooldown across journals + announcements. */
+export async function assertPublishCooldown(authorId: number) {
+  const db = await getDb();
+  if (!db) return;
+  const [latestJournal, latestAnnouncement] = await Promise.all([
+    db
+      .select({ publishedAt: journals.publishedAt })
+      .from(journals)
+      .where(
+        and(eq(journals.authorId, authorId), eq(journals.status, "published"))
+      )
+      .orderBy(desc(journals.publishedAt))
+      .limit(1),
+    db
+      .select({ publishedAt: announcements.publishedAt })
+      .from(announcements)
+      .where(
+        and(
+          eq(announcements.authorId, authorId),
+          eq(announcements.status, "published")
+        )
+      )
+      .orderBy(desc(announcements.publishedAt))
+      .limit(1),
+  ]);
+  const latest = [
+    latestJournal[0]?.publishedAt,
+    latestAnnouncement[0]?.publishedAt,
+  ]
+    .filter((value): value is Date => Boolean(value))
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  if (withinCooldown(latest, PUBLISH_COOLDOWN_MS))
+    fail("TOO_MANY_REQUESTS", "Please wait a minute between publishing posts.");
+}
+
+/**
+ * Notify followers of a new post: capped fan-out, batched inserts, and
+ * never across a block in either direction.
+ */
+export async function notifyFollowers(
+  authorId: number,
+  type: "new_journal" | "announcement" | "new_book",
+  referenceType: string,
+  referenceId: number,
+  message: string
+) {
+  const db = await getDb();
+  if (!db) return;
+  const followerRows = await db
+    .select({ followerId: follows.followerId })
+    .from(follows)
+    .where(eq(follows.followingId, authorId))
+    .limit(1000);
+  const [blockedByAuthor, blockersOfAuthor] = await Promise.all([
+    getBlockedIds(authorId),
+    db
+      .select({ blockerId: blocks.blockerId })
+      .from(blocks)
+      .where(eq(blocks.blockedId, authorId)),
+  ]);
+  const excluded = new Set<number>([
+    ...Array.from(blockedByAuthor),
+    ...blockersOfAuthor.map(row => row.blockerId),
+  ]);
+  const recipients = capFanout(
+    followerRows.map(row => row.followerId).filter(id => !excluded.has(id))
+  );
+  for (let i = 0; i < recipients.length; i += 100) {
+    const batch = recipients.slice(i, i + 100);
+    await db.insert(notifications).values(
+      batch.map(recipientId => ({
+        recipientId,
+        actorId: authorId,
+        type,
+        referenceType,
+        referenceId,
+        message: message.slice(0, 300),
+      }))
+    );
+  }
+}
+
 export async function listPublishedStories(
   category?: string,
   limit = 50,
@@ -223,7 +422,7 @@ export async function listPublishedStories(
     .limit(safeLimit)
     .offset(safeOffset);
 }
-export async function getPublishedStoryBySlug(slug: string) {
+export async function getPublishedStoryBySlug(slug: string, viewerId?: number) {
   const db = await getDb();
   if (!db) return undefined;
   const story = await db
@@ -238,23 +437,48 @@ export async function getPublishedStoryBySlug(slug: string) {
     .where(eq(storyChapters.storyId, story[0].id))
     .orderBy(storyChapters.chapterNumber);
   const approvedReviews = await db
-    .select({ review: reviewCols, user: publicUserCols })
+    .select({
+      review: reviewCols,
+      user: {
+        id: users.id,
+        name: users.name,
+        profileVisibility: users.profileVisibility,
+      },
+    })
     .from(reviews)
     .leftJoin(users, eq(reviews.userId, users.id))
     .where(and(eq(reviews.storyId, story[0].id), eq(reviews.status, "visible")))
     .orderBy(desc(reviews.createdAt));
-  const rating = approvedReviews.length
+  const blockedIds = await getBlockedIds(viewerId);
+  const visibleReviews = filterBlockedAuthors(
+    approvedReviews.filter(
+      row =>
+        !row.user ||
+        !isPrivateAuthorHidden(
+          row.user.profileVisibility,
+          row.user.id,
+          viewerId
+        )
+    ),
+    row => row.review.userId,
+    blockedIds,
+    viewerId
+  ).map(row => ({
+    review: row.review,
+    user: row.user ? { id: row.user.id, name: row.user.name } : null,
+  }));
+  const rating = visibleReviews.length
     ? (
-        approvedReviews.reduce((sum, row) => sum + row.review.rating, 0) /
-        approvedReviews.length
+        visibleReviews.reduce((sum, row) => sum + row.review.rating, 0) /
+        visibleReviews.length
       ).toFixed(1)
     : (story[0].rating ?? "0");
   return {
     ...story[0],
     chapters,
-    reviews: approvedReviews,
+    reviews: visibleReviews,
     rating,
-    reviewCount: approvedReviews.length || story[0].reviewCount,
+    reviewCount: visibleReviews.length || story[0].reviewCount,
   };
 }
 export async function searchPublishedStories(
@@ -340,15 +564,39 @@ export async function saveReadingProgress(
   return { success: true as const };
 }
 
-export async function listVisibleComments(storyId: number) {
+export async function listVisibleComments(storyId: number, viewerId?: number) {
   const db = await getDb();
   if (!db) return [];
-  return db
-    .select({ comment: commentCols, user: publicUserCols })
+  const rows = await db
+    .select({
+      comment: commentCols,
+      user: {
+        id: users.id,
+        name: users.name,
+        profileVisibility: users.profileVisibility,
+      },
+    })
     .from(comments)
     .innerJoin(users, eq(comments.userId, users.id))
     .where(and(eq(comments.storyId, storyId), eq(comments.status, "visible")))
     .orderBy(desc(comments.createdAt));
+  const blockedIds = await getBlockedIds(viewerId);
+  return filterBlockedAuthors(
+    rows.filter(
+      row =>
+        !isPrivateAuthorHidden(
+          row.user.profileVisibility,
+          row.user.id,
+          viewerId
+        )
+    ),
+    row => row.user.id,
+    blockedIds,
+    viewerId
+  ).map(row => ({
+    comment: row.comment,
+    user: { id: row.user.id, name: row.user.name },
+  }));
 }
 export async function createComment(
   userId: number,
@@ -391,20 +639,24 @@ export async function listModerationItems() {
 }
 export async function moderateComment(
   id: number,
-  status: "visible" | "hidden"
+  status: "visible" | "hidden",
+  adminId?: number
 ) {
   const db = await getDb();
   if (!db) return { success: false as const };
   await db.update(comments).set({ status }).where(eq(comments.id, id));
+  if (adminId) await writeAuditLog(adminId, `comment.${status}`, "comment", id);
   return { success: true as const };
 }
 export async function moderateReview(
   id: number,
-  status: "visible" | "hidden" | "flagged"
+  status: "visible" | "hidden" | "flagged",
+  adminId?: number
 ) {
   const db = await getDb();
   if (!db) return { success: false as const };
   await db.update(reviews).set({ status }).where(eq(reviews.id, id));
+  if (adminId) await writeAuditLog(adminId, `review.${status}`, "review", id);
   return { success: true as const };
 }
 export const MAX_COVER_UPLOADS_PER_USER = 100;
@@ -626,15 +878,259 @@ export async function listPendingBooks() {
 export async function moderateBook(
   id: number,
   status: "published" | "rejected",
-  adminNote?: string
+  adminNote?: string,
+  adminId?: number
 ) {
   const db = await getDb();
   if (!db) return { success: false as const };
+  const book = await db
+    .select({ authorId: stories.authorId, title: stories.title })
+    .from(stories)
+    .where(eq(stories.id, id))
+    .limit(1);
+  if (!book[0]) fail("NOT_FOUND", "Book not found");
   const result = await db
     .update(stories)
-    .set({ status, adminNote: adminNote || null })
+    .set({
+      status,
+      // The note is the writer-facing rejection reason; approvals clear it
+      // so no internal note can ever ride along on a published book.
+      adminNote: status === "rejected" ? adminNote?.trim() || null : null,
+    })
     .where(eq(stories.id, id));
+  if (adminId)
+    await writeAuditLog(
+      adminId,
+      `book.${status}`,
+      "book",
+      id,
+      status === "rejected" ? adminNote : undefined
+    );
+  if (book[0].authorId) {
+    await db.insert(notifications).values({
+      recipientId: book[0].authorId,
+      actorId: adminId ?? null,
+      type: "admin",
+      referenceType: "book",
+      referenceId: id,
+      message:
+        status === "published"
+          ? `Your book "${book[0].title}" was approved and published.`
+          : `Your book "${book[0].title}" needs revision before publishing.`,
+    });
+  }
   return { success: result[0].affectedRows > 0, id, status };
+}
+
+/** Admin: read a book with full chapter bodies before deciding. */
+export async function getAdminBook(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select({
+      story: writerStoryCols,
+      author: { id: users.id, name: users.name, email: users.email },
+    })
+    .from(stories)
+    .leftJoin(users, eq(stories.authorId, users.id))
+    .where(eq(stories.id, id))
+    .limit(1);
+  if (!rows[0]) return undefined;
+  const chapters = await db
+    .select(chapterCols)
+    .from(storyChapters)
+    .where(eq(storyChapters.storyId, id))
+    .orderBy(storyChapters.chapterNumber);
+  return { ...rows[0].story, writer: rows[0].author, chapters };
+}
+
+/** Admin takedown for instantly-published journals/announcements. */
+export async function takedownContent(
+  adminId: number,
+  type: "journal" | "announcement",
+  id: number,
+  note?: string
+) {
+  const db = await getDb();
+  if (!db) return { success: false as const };
+  const table = type === "journal" ? journals : announcements;
+  const result = await db
+    .update(table)
+    .set({ status: "hidden" })
+    .where(eq(table.id, id));
+  if (!result[0].affectedRows) fail("NOT_FOUND", "Content not found");
+  await writeAuditLog(adminId, `${type}.hidden`, type, id, note);
+  return { success: true as const };
+}
+
+async function reportTargetSummary(
+  targetType: string,
+  targetId: number
+): Promise<string> {
+  const db = await getDb();
+  if (!db) return "";
+  switch (targetType) {
+    case "book": {
+      const rows = await db
+        .select({ value: stories.title })
+        .from(stories)
+        .where(eq(stories.id, targetId))
+        .limit(1);
+      return rows[0]?.value ?? "";
+    }
+    case "journal": {
+      const rows = await db
+        .select({ value: journals.title })
+        .from(journals)
+        .where(eq(journals.id, targetId))
+        .limit(1);
+      return rows[0]?.value ?? "";
+    }
+    case "announcement": {
+      const rows = await db
+        .select({ value: announcements.body })
+        .from(announcements)
+        .where(eq(announcements.id, targetId))
+        .limit(1);
+      return rows[0]?.value ?? "";
+    }
+    case "comment": {
+      const rows = await db
+        .select({ value: comments.body })
+        .from(comments)
+        .where(eq(comments.id, targetId))
+        .limit(1);
+      return rows[0]?.value ?? "";
+    }
+    case "review": {
+      const rows = await db
+        .select({ value: reviews.body })
+        .from(reviews)
+        .where(eq(reviews.id, targetId))
+        .limit(1);
+      return rows[0]?.value ?? "";
+    }
+    case "user": {
+      const rows = await db
+        .select({ value: users.name })
+        .from(users)
+        .where(eq(users.id, targetId))
+        .limit(1);
+      return rows[0]?.value ?? "";
+    }
+    default:
+      return "";
+  }
+}
+
+export async function listReports(
+  status: "open" | "dismissed" | "actioned" = "open",
+  limit = 100
+) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      report: {
+        id: reports.id,
+        reporterId: reports.reporterId,
+        targetType: reports.targetType,
+        targetId: reports.targetId,
+        reason: reports.reason,
+        note: reports.note,
+        status: reports.status,
+        createdAt: reports.createdAt,
+        resolvedAt: reports.resolvedAt,
+        resolutionNote: reports.resolutionNote,
+      },
+      reporter: { id: users.id, name: users.name, email: users.email },
+    })
+    .from(reports)
+    .innerJoin(users, eq(reports.reporterId, users.id))
+    .where(eq(reports.status, status))
+    .orderBy(desc(reports.createdAt))
+    .limit(Math.min(200, Math.max(1, limit)));
+  return Promise.all(
+    rows.map(async row => ({
+      ...row.report,
+      reporter: row.reporter,
+      targetSummary: (
+        await reportTargetSummary(row.report.targetType, row.report.targetId)
+      ).slice(0, 300),
+    }))
+  );
+}
+
+export async function actionReport(
+  adminId: number,
+  reportId: number,
+  action: "dismiss" | "hide" | "resolve",
+  note?: string
+) {
+  const db = await getDb();
+  if (!db) return { success: false as const };
+  const rows = await db
+    .select({
+      id: reports.id,
+      targetType: reports.targetType,
+      targetId: reports.targetId,
+      status: reports.status,
+    })
+    .from(reports)
+    .where(eq(reports.id, reportId))
+    .limit(1);
+  const report = rows[0];
+  if (!report) fail("NOT_FOUND", "Report not found");
+  if (action === "hide") {
+    const { targetType, targetId } = report;
+    if (targetType === "book") {
+      await db
+        .update(stories)
+        .set({
+          status: "rejected",
+          adminNote: note?.trim() || "Hidden by moderators after a report.",
+        })
+        .where(eq(stories.id, targetId));
+    } else if (targetType === "journal" || targetType === "announcement") {
+      const table = targetType === "journal" ? journals : announcements;
+      await db
+        .update(table)
+        .set({ status: "hidden" })
+        .where(eq(table.id, targetId));
+    } else if (targetType === "comment") {
+      await db
+        .update(comments)
+        .set({ status: "hidden" })
+        .where(eq(comments.id, targetId));
+    } else if (targetType === "review") {
+      await db
+        .update(reviews)
+        .set({ status: "hidden" })
+        .where(eq(reviews.id, targetId));
+    } else {
+      fail(
+        "BAD_REQUEST",
+        "A user account cannot be hidden from a report; dismiss or resolve it, and hide the specific content instead."
+      );
+    }
+  }
+  await db
+    .update(reports)
+    .set({
+      status: action === "dismiss" ? "dismissed" : "actioned",
+      resolvedById: adminId,
+      resolvedAt: new Date(),
+      resolutionNote: note?.trim() || null,
+    })
+    .where(eq(reports.id, reportId));
+  await writeAuditLog(
+    adminId,
+    `report.${action}`,
+    report.targetType,
+    report.targetId,
+    note
+  );
+  return { success: true as const, action };
 }
 export async function saveStoryForUser(userId: number, storyId: number) {
   const db = await getDb();
@@ -724,7 +1220,12 @@ export async function listCommunityProfiles(currentUserId?: number) {
     })
     .from(journals)
     .innerJoin(users, eq(journals.authorId, users.id))
-    .where(eq(journals.status, "published"))
+    .where(
+      and(
+        eq(journals.status, "published"),
+        eq(users.profileVisibility, "public")
+      )
+    )
     .orderBy(desc(journals.publishedAt))
     .limit(30);
   const ids = Array.from(new Set(rows.map(row => row.user.id)));
@@ -773,8 +1274,11 @@ export async function getCommunityFeed(
             .where(eq(follows.followerId, currentUserId))
         ).map(row => row.followingId)
       : undefined;
-  const authorFilter = (authorId: number) =>
-    !followedIds || followedIds.includes(authorId);
+  const blockedIds = await getBlockedIds(currentUserId);
+  const authorFilter = (author: { id: number; profileVisibility: string }) =>
+    (!followedIds || followedIds.includes(author.id)) &&
+    !blockedIds.has(author.id) &&
+    !isPrivateAuthorHidden(author.profileVisibility, author.id, currentUserId);
   const [journalRows, announcementRows, storyRows] = await Promise.all([
     db
       .select({
@@ -851,7 +1355,7 @@ export async function getCommunityFeed(
   });
   return [
     ...journalRows
-      .filter(row => authorFilter(row.author.id))
+      .filter(row => authorFilter(row.author))
       .map(row => ({
         id: row.journal.id,
         kind: "journal" as const,
@@ -863,7 +1367,7 @@ export async function getCommunityFeed(
         author: author(row.author),
       })),
     ...announcementRows
-      .filter(row => authorFilter(row.author.id))
+      .filter(row => authorFilter(row.author))
       .map(row => ({
         id: row.announcement.id,
         kind: "announcement" as const,
@@ -875,7 +1379,7 @@ export async function getCommunityFeed(
         author: author(row.author),
       })),
     ...storyRows
-      .filter(row => authorFilter(row.author.id))
+      .filter(row => authorFilter(row.author))
       .map(row => ({
         id: row.story.id,
         kind: "book" as const,
@@ -893,7 +1397,7 @@ export async function getCommunityFeed(
     )
     .slice(0, 50);
 }
-export async function getPublicJournal(slug: string) {
+export async function getPublicJournal(slug: string, viewerId?: number) {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db
@@ -922,6 +1426,11 @@ export async function getPublicJournal(slug: string) {
     .where(and(eq(journals.slug, slug), eq(journals.status, "published")))
     .limit(1);
   if (!result[0]) return undefined;
+  const author = result[0].author;
+  if (isPrivateAuthorHidden(author.profileVisibility, author.id, viewerId))
+    return undefined;
+  if (viewerId && (await getBlockedIds(viewerId)).has(author.id))
+    return undefined;
   return {
     ...result[0].journal,
     author: {
@@ -935,11 +1444,15 @@ export async function toggleFollow(followerId: number, followingId: number) {
   if (!db || followerId === followingId)
     return { success: false, following: false };
   const target = await db
-    .select({ id: users.id })
+    .select({ id: users.id, profileVisibility: users.profileVisibility })
     .from(users)
     .where(eq(users.id, followingId))
     .limit(1);
   if (!target[0]) fail("NOT_FOUND", "Writer not found");
+  if (await isBlockedEitherWay(followerId, followingId))
+    fail("FORBIDDEN", "You cannot follow this writer");
+  if (target[0].profileVisibility === "private")
+    fail("FORBIDDEN", "This profile is private");
   const deleted = await db
     .delete(follows)
     .where(
@@ -953,12 +1466,27 @@ export async function toggleFollow(followerId: number, followingId: number) {
     .insert(follows)
     .values({ followerId, followingId })
     .onDuplicateKeyUpdate({ set: { followingId } });
-  await db.insert(notifications).values({
-    recipientId: followingId,
-    actorId: followerId,
-    type: "follow",
-    message: "Someone followed you on Blossom.",
-  });
+  // Dedupe/cooldown: follow-unfollow looping must not spam notifications.
+  const recentFollowNotice = await db
+    .select({ createdAt: notifications.createdAt })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.recipientId, followingId),
+        eq(notifications.actorId, followerId),
+        eq(notifications.type, "follow")
+      )
+    )
+    .orderBy(desc(notifications.createdAt))
+    .limit(1);
+  if (!withinCooldown(recentFollowNotice[0]?.createdAt, 24 * 60 * 60 * 1000)) {
+    await db.insert(notifications).values({
+      recipientId: followingId,
+      actorId: followerId,
+      type: "follow",
+      message: "Someone followed you on Blossom.",
+    });
+  }
   return { success: true, following: true };
 }
 
@@ -971,6 +1499,7 @@ export async function createJournal(
 ) {
   const db = await getDb();
   if (!db) return { success: false };
+  if (publish) await assertPublishCooldown(authorId);
   const slug = `${title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -985,21 +1514,13 @@ export async function createJournal(
     publishedAt: publish ? new Date() : null,
   });
   if (publish) {
-    const followers = await db
-      .select({ followerId: follows.followerId })
-      .from(follows)
-      .where(eq(follows.followingId, authorId));
-    if (followers.length)
-      await db.insert(notifications).values(
-        followers.map(follower => ({
-          recipientId: follower.followerId,
-          actorId: authorId,
-          type: "new_journal" as const,
-          referenceType: "journal",
-          referenceId: Number(result[0].insertId),
-          message: `${title} was just published.`,
-        }))
-      );
+    await notifyFollowers(
+      authorId,
+      "new_journal",
+      "journal",
+      Number(result[0].insertId),
+      `${title} was just published.`
+    );
   }
   return { success: true, id: Number(result[0].insertId), slug };
 }
@@ -1010,6 +1531,7 @@ export async function createAnnouncement(
 ) {
   const db = await getDb();
   if (!db) return { success: false };
+  if (publish) await assertPublishCooldown(authorId);
   const result = await db.insert(announcements).values({
     authorId,
     body,
@@ -1017,21 +1539,13 @@ export async function createAnnouncement(
     publishedAt: publish ? new Date() : null,
   });
   if (publish) {
-    const followers = await db
-      .select({ followerId: follows.followerId })
-      .from(follows)
-      .where(eq(follows.followingId, authorId));
-    if (followers.length)
-      await db.insert(notifications).values(
-        followers.map(follower => ({
-          recipientId: follower.followerId,
-          actorId: authorId,
-          type: "announcement" as const,
-          referenceType: "announcement",
-          referenceId: Number(result[0].insertId),
-          message: "A writer you follow shared an announcement.",
-        }))
-      );
+    await notifyFollowers(
+      authorId,
+      "announcement",
+      "announcement",
+      Number(result[0].insertId),
+      "A writer you follow shared an announcement."
+    );
   }
   return { success: true, id: Number(result[0].insertId) };
 }
@@ -1178,20 +1692,25 @@ export async function listPublicProfiles(currentUserId?: number) {
           and(eq(journals.status, "published"), inArray(journals.authorId, ids))
         )
     : [];
-  return userRows.map(row => ({
-    id: row.id,
-    name: row.name ?? "Blossom reader",
-    bio: row.bio,
-    location: row.location,
-    website: row.website,
-    role: row.role === "admin" ? "Blossom creator" : "Reader · Story lover",
-    followers: followerRows.filter(follower => follower.followingId === row.id)
-      .length,
-    following: followingRows.some(
-      following => following.followingId === row.id
-    ),
-    journals: journalRows.filter(journal => journal.authorId === row.id).length,
-  }));
+  const blockedIds = await getBlockedIds(currentUserId);
+  return userRows
+    .filter(row => !blockedIds.has(row.id))
+    .map(row => ({
+      id: row.id,
+      name: row.name ?? "Blossom reader",
+      bio: row.bio,
+      location: row.location,
+      website: row.website,
+      role: row.role === "admin" ? "Blossom creator" : "Reader · Story lover",
+      followers: followerRows.filter(
+        follower => follower.followingId === row.id
+      ).length,
+      following: followingRows.some(
+        following => following.followingId === row.id
+      ),
+      journals: journalRows.filter(journal => journal.authorId === row.id)
+        .length,
+    }));
 }
 export async function getPublicAuthorProfile(
   authorId: number,
@@ -1214,11 +1733,32 @@ export async function getPublicAuthorProfile(
       .where(eq(users.id, authorId))
       .limit(1)
   )[0];
+  if (!user) return undefined;
+  const viewerBlockedAuthor = currentUserId
+    ? (await getBlockedIds(currentUserId)).has(authorId)
+    : false;
   if (
-    !user ||
-    (user.profileVisibility !== "public" && user.id !== currentUserId)
-  )
-    return undefined;
+    (user.profileVisibility !== "public" && user.id !== currentUserId) ||
+    viewerBlockedAuthor
+  ) {
+    // Minimal private notice: name only, no bio/location/content/counts.
+    return {
+      user: {
+        id: user.id,
+        name: user.name,
+        bio: null,
+        location: null,
+        website: null,
+        profileVisibility: "private" as const,
+        role: "user" as const,
+      },
+      journals: [],
+      stories: [],
+      followers: 0,
+      following: false,
+      isPrivate: true as const,
+    };
+  }
   const [journalRows, storyRows, followerRows, followingRows] =
     await Promise.all([
       db
@@ -1266,6 +1806,7 @@ export async function getPublicAuthorProfile(
     stories: storyRows,
     followers: followerRows.length,
     following: followingRows.length > 0,
+    isPrivate: false as const,
   };
 }
 
@@ -1334,7 +1875,7 @@ export async function saveWriterDraft(
           excerpt: input.excerpt ?? existing.excerpt,
           body: input.body,
           category: input.category ?? existing.category,
-          status: "draft",
+          status: existing.status === "hidden" ? "hidden" : "draft",
           publishedAt: null,
         })
         .where(and(eq(journals.id, input.id), eq(journals.authorId, authorId)));
@@ -1366,7 +1907,11 @@ export async function saveWriterDraft(
     if (!existing) fail("NOT_FOUND", "Draft not found");
     await db
       .update(announcements)
-      .set({ body: input.body, status: "draft", publishedAt: null })
+      .set({
+        body: input.body,
+        status: existing.status === "hidden" ? "hidden" : "draft",
+        publishedAt: null,
+      })
       .where(
         and(
           eq(announcements.id, input.id),
@@ -1403,6 +1948,12 @@ export async function publishWriterDraft(
       | typeof journals.$inferSelect
       | undefined;
     if (!existing) fail("NOT_FOUND", "Draft not found");
+    if (existing.status === "hidden")
+      fail(
+        "FORBIDDEN",
+        "This journal was removed by moderators and cannot be republished"
+      );
+    if (existing.status !== "published") await assertPublishCooldown(authorId);
     if (
       !existing.title.trim() ||
       !existing.excerpt.trim() ||
@@ -1413,31 +1964,36 @@ export async function publishWriterDraft(
       .update(journals)
       .set({ status: "published", publishedAt: new Date() })
       .where(and(eq(journals.id, id), eq(journals.authorId, authorId)));
-    const followers = await db
-      .select({ followerId: follows.followerId })
-      .from(follows)
-      .where(eq(follows.followingId, authorId));
-    if (followers.length)
-      await db.insert(notifications).values(
-        followers.map(follower => ({
-          recipientId: follower.followerId,
-          actorId: authorId,
-          type: "new_journal" as const,
-          referenceType: "journal",
-          referenceId: id,
-          message: `${existing.title} was just published.`,
-        }))
-      );
+    await notifyFollowers(
+      authorId,
+      "new_journal",
+      "journal",
+      id,
+      `${existing.title} was just published.`
+    );
     return { success: true as const, id, type };
   }
   const existing = await getWriterDraft(authorId, type, id);
   if (!existing) fail("NOT_FOUND", "Draft not found");
+  if (existing.status === "hidden")
+    fail(
+      "FORBIDDEN",
+      "This announcement was removed by moderators and cannot be republished"
+    );
+  if (existing.status !== "published") await assertPublishCooldown(authorId);
   if (!existing.body.trim())
     fail("BAD_REQUEST", "An announcement needs a message");
   await db
     .update(announcements)
     .set({ status: "published", publishedAt: new Date() })
     .where(and(eq(announcements.id, id), eq(announcements.authorId, authorId)));
+  await notifyFollowers(
+    authorId,
+    "announcement",
+    "announcement",
+    id,
+    "A writer you follow shared an announcement."
+  );
   return { success: true as const, id, type };
 }
 
@@ -1594,6 +2150,9 @@ export async function deleteAccount(userId: number) {
         .where(inArray(readingProgress.storyId, storyIds));
       await tx.delete(stories).where(inArray(stories.id, storyIds));
     }
+    await tx
+      .delete(blocks)
+      .where(or(eq(blocks.blockerId, userId), eq(blocks.blockedId, userId)));
     await tx.delete(coverUploads).where(eq(coverUploads.userId, userId));
     await tx.delete(users).where(eq(users.id, userId));
     return { success: true as const };

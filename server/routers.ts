@@ -11,6 +11,8 @@ import {
 } from "./_core/trpc";
 import { REPORT_TARGET_TYPES, toSelfUser } from "./safety";
 import {
+  actionReport,
+  blockUser,
   bumpSessionVersion,
   createAnnouncement,
   createComment,
@@ -18,16 +20,20 @@ import {
   createReport,
   createReview,
   deleteAccount,
+  getAdminBook,
   getCommunityFeed,
   getMyProfile,
   getPublicAuthorProfile,
   getPublicJournal,
   getPublishedStoryBySlug,
   getReadingProgress,
+  getWriterBook,
+  listBlockedUsers,
   listModerationItems,
   listNotifications,
   listPendingBooks,
   listPublicProfiles,
+  listReports,
   listPublishedStories,
   listReadingProgress,
   listSavedStories,
@@ -46,7 +52,9 @@ import {
   saveWriterDraft,
   searchPublishedStories,
   submitWriterBook,
+  takedownContent,
   toggleFollow,
+  unblockUser,
   updateMyProfile,
   uploadBookCover,
 } from "./db";
@@ -89,10 +97,14 @@ export const appRouter = router({
       ),
     bySlug: publicProcedure
       .input(z.object({ slug: z.string().trim().min(1).max(180) }))
-      .query(({ input }) => getPublishedStoryBySlug(input.slug)),
+      .query(({ ctx, input }) =>
+        getPublishedStoryBySlug(input.slug, ctx.user?.id)
+      ),
     comments: publicProcedure
       .input(z.object({ storyId: z.number().int().positive() }))
-      .query(({ input }) => listVisibleComments(input.storyId)),
+      .query(({ ctx, input }) =>
+        listVisibleComments(input.storyId, ctx.user?.id)
+      ),
   }),
   reader: router({
     library: protectedProcedure.query(({ ctx }) =>
@@ -165,11 +177,20 @@ export const appRouter = router({
       .query(({ ctx, input }) => getCommunityFeed(ctx.user?.id, input.mode)),
     journalBySlug: publicProcedure
       .input(z.object({ slug: z.string().trim().min(1).max(180) }))
-      .query(({ input }) => getPublicJournal(input.slug)),
+      .query(({ ctx, input }) => getPublicJournal(input.slug, ctx.user?.id)),
     toggleFollow: protectedProcedure
       .use(rateLimited("follow", 60, 3_600_000))
       .input(z.object({ writerId: z.number().int().positive() }))
       .mutation(({ ctx, input }) => toggleFollow(ctx.user.id, input.writerId)),
+    block: protectedProcedure
+      .input(z.object({ userId: z.number().int().positive() }))
+      .mutation(({ ctx, input }) => blockUser(ctx.user.id, input.userId)),
+    unblock: protectedProcedure
+      .input(z.object({ userId: z.number().int().positive() }))
+      .mutation(({ ctx, input }) => unblockUser(ctx.user.id, input.userId)),
+    listBlocked: protectedProcedure.query(({ ctx }) =>
+      listBlockedUsers(ctx.user.id)
+    ),
     createJournal: protectedProcedure
       .use(rateLimited("journal", 20, 3_600_000))
       .input(
@@ -238,6 +259,9 @@ export const appRouter = router({
       listWriterDrafts(ctx.user.id)
     ),
     books: protectedProcedure.query(({ ctx }) => listWriterBooks(ctx.user.id)),
+    book: protectedProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .query(({ ctx, input }) => getWriterBook(ctx.user.id, input.id)),
     saveBook: protectedProcedure
       .input(
         z.object({
@@ -319,8 +343,42 @@ export const appRouter = router({
           note: z.string().max(2000).optional(),
         })
       )
-      .mutation(({ input }) =>
-        moderateBook(input.id, input.status, input.note)
+      .mutation(({ ctx, input }) =>
+        moderateBook(input.id, input.status, input.note, ctx.user.id)
+      ),
+    book: adminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .query(({ input }) => getAdminBook(input.id)),
+    reports: adminProcedure
+      .input(
+        z
+          .object({
+            status: z.enum(["open", "dismissed", "actioned"]).default("open"),
+          })
+          .optional()
+      )
+      .query(({ input }) => listReports(input?.status ?? "open")),
+    actionReport: adminProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          action: z.enum(["dismiss", "hide", "resolve"]),
+          note: z.string().max(2000).optional(),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        actionReport(ctx.user.id, input.id, input.action, input.note)
+      ),
+    takedown: adminProcedure
+      .input(
+        z.object({
+          type: z.enum(["journal", "announcement"]),
+          id: z.number().int().positive(),
+          note: z.string().max(2000).optional(),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        takedownContent(ctx.user.id, input.type, input.id, input.note)
       ),
     moderation: adminProcedure.query(() => listModerationItems()),
     moderateComment: adminProcedure
@@ -330,7 +388,9 @@ export const appRouter = router({
           status: z.enum(["visible", "hidden"]),
         })
       )
-      .mutation(({ input }) => moderateComment(input.id, input.status)),
+      .mutation(({ ctx, input }) =>
+        moderateComment(input.id, input.status, ctx.user.id)
+      ),
     moderateReview: adminProcedure
       .input(
         z.object({
@@ -338,7 +398,9 @@ export const appRouter = router({
           status: z.enum(["visible", "hidden", "flagged"]),
         })
       )
-      .mutation(({ input }) => moderateReview(input.id, input.status)),
+      .mutation(({ ctx, input }) =>
+        moderateReview(input.id, input.status, ctx.user.id)
+      ),
   }),
   uploads: router({
     cover: protectedProcedure

@@ -453,6 +453,7 @@ function ProfileSettings({
             <Check size={15} />
           </button>
         </div>
+        <BlockedWriters />
         <div className="account-danger-zone">
           <div>
             <strong>Delete account</strong>
@@ -472,5 +473,49 @@ function ProfileSettings({
         </div>
       </div>
     </section>
+  );
+}
+
+function BlockedWriters() {
+  const utils = trpc.useUtils();
+  const blockedQuery = trpc.community.listBlocked.useQuery();
+  const unblock = trpc.community.unblock.useMutation({
+    onSuccess: () => {
+      void utils.community.listBlocked.invalidate();
+      void utils.community.feed.invalidate();
+      toast("Writer unblocked.");
+    },
+    onError: error => toast(error.message || "Could not unblock this writer"),
+  });
+  return (
+    <div className="settings-choice">
+      <div>
+        <strong>Blocked writers</strong>
+        <p>
+          Blocked writers' journals, announcements and comments are hidden from
+          you, and neither of you can follow the other.
+        </p>
+        {blockedQuery.isLoading ? (
+          <p>Loading…</p>
+        ) : !blockedQuery.data?.length ? (
+          <p>You have not blocked anyone.</p>
+        ) : (
+          <ul>
+            {blockedQuery.data.map(entry => (
+              <li key={entry.id}>
+                {entry.name ?? "Blossom writer"}{" "}
+                <button
+                  className="text-button"
+                  disabled={unblock.isPending}
+                  onClick={() => unblock.mutate({ userId: entry.id })}
+                >
+                  Unblock
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }

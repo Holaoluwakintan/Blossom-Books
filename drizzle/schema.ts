@@ -229,7 +229,7 @@ export const journals = mysqlTable(
     excerpt: text("excerpt").notNull(),
     body: text("body").notNull(),
     category: varchar("category", { length: 100 }),
-    status: mysqlEnum("status", ["draft", "published"])
+    status: mysqlEnum("status", ["draft", "published", "hidden"])
       .default("draft")
       .notNull(),
     publishedAt: timestamp("publishedAt"),
@@ -252,7 +252,7 @@ export const announcements = mysqlTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
-    status: mysqlEnum("status", ["draft", "published"])
+    status: mysqlEnum("status", ["draft", "published", "hidden"])
       .default("draft")
       .notNull(),
     publishedAt: timestamp("publishedAt"),
@@ -320,6 +320,11 @@ export const reports = mysqlTable(
     status: mysqlEnum("status", ["open", "dismissed", "actioned"])
       .default("open")
       .notNull(),
+    resolvedById: int("resolvedById").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    resolvedAt: timestamp("resolvedAt"),
+    resolutionNote: text("resolutionNote"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => ({
@@ -366,6 +371,55 @@ export const coverUploads = mysqlTable(
     userCreated: index("cover_uploads_user_created_idx").on(
       table.userId,
       table.createdAt
+    ),
+  })
+);
+
+/** Block/mute: blocker no longer sees blocked author's content, and
+ * follows are prevented in both directions. */
+export const blocks = mysqlTable(
+  "blocks",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    blockerId: int("blockerId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: int("blockedId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    blockerBlocked: uniqueIndex("blocks_blocker_blocked_idx").on(
+      table.blockerId,
+      table.blockedId
+    ),
+    blockedBlocker: index("blocks_blocked_blocker_idx").on(
+      table.blockedId,
+      table.blockerId
+    ),
+  })
+);
+
+/** Audit trail for admin moderation actions (who did what to which target). */
+export const moderationAuditLog = mysqlTable(
+  "moderationAuditLog",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    adminId: int("adminId").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    action: varchar("action", { length: 80 }).notNull(),
+    targetType: varchar("targetType", { length: 60 }).notNull(),
+    targetId: int("targetId").notNull(),
+    note: text("note"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    created: index("moderation_audit_created_idx").on(table.createdAt),
+    target: index("moderation_audit_target_idx").on(
+      table.targetType,
+      table.targetId
     ),
   })
 );
