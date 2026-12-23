@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useRoute } from "wouter";
+import { Link, useLocation, useRoute, useSearch } from "wouter";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -8,11 +8,9 @@ import {
   BookmarkCheck,
   BookOpen,
   Check,
-  ChevronDown,
   Clock3,
   Compass,
   Feather,
-  Heart,
   Home as HomeIcon,
   Library as LibraryIcon,
   Menu,
@@ -20,7 +18,6 @@ import {
   PenLine,
   Play,
   Search,
-  Send,
   Share2,
   Sparkles,
   Star,
@@ -30,6 +27,17 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { AccountMenu, HeaderSearch } from "@/components/AppChrome";
+import { shareLink } from "@/lib/share";
+import {
+  estimateReadMinutes,
+  filledStars,
+  initialsOf,
+  normalizeStorySort,
+  readingStats,
+  splitParagraphs,
+  type StorySort,
+} from "@shared/product";
 
 const fallbackCover =
   "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=85";
@@ -111,7 +119,6 @@ function AppHeader({
   setSearchValue?: (value: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { user, isAuthenticated, logout } = useAuth();
   return (
     <header className="app-header">
       <div className="header-inner">
@@ -131,32 +138,8 @@ function AppHeader({
           </Link>
         </nav>
         <div className="header-actions">
-          <div className="header-search">
-            <Search size={16} />
-            <input
-              aria-label="Search stories"
-              value={searchValue ?? ""}
-              onChange={event => setSearchValue?.(event.target.value)}
-              placeholder="Search stories"
-            />
-            <kbd>⌘ K</kbd>
-          </div>
-          {isAuthenticated ? (
-            <button
-              className="avatar-button"
-              onClick={() => void logout()}
-              title={`Sign out ${user?.name ?? ""}`}
-            >
-              {(user?.name ?? "M").slice(0, 1).toUpperCase()}
-            </button>
-          ) : (
-            <button
-              className="text-button sign-in"
-              onClick={() => startLogin()}
-            >
-              Sign in
-            </button>
-          )}
+          <HeaderSearch value={searchValue} onChange={setSearchValue} />
+          <AccountMenu />
           <button
             className="mobile-menu-button"
             onClick={() => setMenuOpen(value => !value)}
@@ -356,6 +339,12 @@ export default function Home() {
     if (savedQuery.data)
       setSavedIds(savedQuery.data.map(row => row.story.slug));
   }, [savedQuery.data]);
+  const statsQuery = trpc.stories.stats.useQuery(undefined, {
+    staleTime: 30_000,
+  });
+  const categoriesQuery = trpc.stories.categories.useQuery(undefined, {
+    staleTime: 30_000,
+  });
   const [search, setSearch] = useState("");
   const handleSave = (id: string) => {
     const story = storiesQuery.data?.find(item => item.slug === id);
@@ -379,16 +368,11 @@ export default function Home() {
   const featured = books[0];
   const progress = progressQuery.data?.[0];
   const progressBook = progress ? mapStoryToBook(progress.story) : undefined;
-  const categories = Array.from(
-    new Set((storiesQuery.data ?? []).map(story => story.category))
-  )
+  const categories = (categoriesQuery.data ?? [])
     .slice(0, 6)
-    .map((label, index) => ({
-      label,
-      count: String(
-        (storiesQuery.data ?? []).filter(story => story.category === label)
-          .length
-      ),
+    .map((row, index) => ({
+      label: row.category,
+      count: String(row.count),
       color: categoryStyles[index % categoryStyles.length],
     }));
   return (
@@ -403,8 +387,10 @@ export default function Home() {
               Stories that <em>stay</em> with you.
             </h1>
             <p className="hero-description">
-              Discover thoughtful fiction, honest reflections, and writers who
-              make faith feel close to home.
+              A community where Christian writers publish — books and
+              reflections by many authors, hosted by Blossom. Discover
+              thoughtful fiction and honest writing that makes faith feel close
+              to home.
             </p>
             <div className="hero-actions">
               <Link href="/discover" className="button button-primary">
@@ -415,18 +401,20 @@ export default function Home() {
               </Link>
             </div>
             <div className="reader-proof">
-              <div className="proof-avatars">
-                <span>AM</span>
-                <span>JO</span>
-                <span>NK</span>
-                <span>+</span>
-              </div>
               <p>
                 <strong>
-                  {storiesQuery.data?.length ?? 0} published stories
-                </strong>
+                  {statsQuery.data?.publishedBooks ?? 0} published{" "}
+                  {(statsQuery.data?.publishedBooks ?? 0) === 1
+                    ? "book"
+                    : "books"}
+                </strong>{" "}
+                by {statsQuery.data?.authors ?? 0}{" "}
+                {(statsQuery.data?.authors ?? 0) === 1 ? "author" : "authors"}
                 <br />
-                waiting to be discovered
+                across {statsQuery.data?.categories ?? 0}{" "}
+                {(statsQuery.data?.categories ?? 0) === 1
+                  ? "category"
+                  : "categories"}
               </p>
             </div>
           </div>
@@ -464,14 +452,16 @@ export default function Home() {
                 </div>
               </div>
             )}
-            <div className="hero-note">
-              <BookOpen size={17} />
-              <span>
-                “A brave, tender story
-                <br />
-                about choosing hope.”
-              </span>
-            </div>
+            {featured && (
+              <div className="hero-note">
+                <BookOpen size={17} />
+                <span>
+                  {featured.category}
+                  <br />
+                  about {featured.minutes} min read
+                </span>
+              </div>
+            )}
           </div>
         </section>
 
@@ -595,6 +585,55 @@ export function AppShell({
 
 export function Discover() {
   const { isAuthenticated } = useAuth();
+  const searchString = useSearch();
+  const params = new URLSearchParams(searchString);
+  const urlQuery = params.get("q") ?? "";
+  const urlCategory = params.get("category") ?? "All stories";
+  const urlSort = normalizeStorySort(params.get("sort"));
+  const [, navigate] = useLocation();
+  const [search, setSearch] = useState(urlQuery);
+  const [selectedCategory, setSelectedCategory] = useState(urlCategory);
+  const [sort, setSort] = useState<StorySort>(urlSort);
+  const [page, setPage] = useState(0);
+  const [extraBooks, setExtraBooks] = useState<
+    Array<{
+      id: number;
+      slug: string;
+      title: string;
+      authorName: string;
+      subtitle: string | null;
+      description: string;
+      category: string;
+      rating: string | null;
+      reviewCount: number;
+      estimatedMinutes: number;
+      coverUrl: string | null;
+    }>
+  >([]);
+  // Keep state in sync when arriving via header search / category tiles.
+  useEffect(() => {
+    setSearch(urlQuery);
+    setSelectedCategory(urlCategory);
+    setSort(urlSort);
+    setPage(0);
+    setExtraBooks([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchString]);
+  const PAGE_SIZE = 12;
+  const databaseStories = trpc.stories.list.useQuery(
+    {
+      query: search || undefined,
+      category:
+        selectedCategory === "All stories" ? undefined : selectedCategory,
+      sort,
+      limit: PAGE_SIZE,
+      offset: page * PAGE_SIZE,
+    },
+    { staleTime: 30_000 }
+  );
+  const categoriesQuery = trpc.stories.categories.useQuery(undefined, {
+    staleTime: 30_000,
+  });
   const savedQuery = trpc.reader.library.useQuery(undefined, {
     enabled: isAuthenticated,
   });
@@ -607,28 +646,43 @@ export function Discover() {
     if (savedQuery.data)
       setSavedIds(savedQuery.data.map(row => row.story.slug));
   }, [savedQuery.data]);
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All stories");
-  const databaseStories = trpc.stories.list.useQuery(
-    {
-      query: search || undefined,
-      category:
-        selectedCategory === "All stories" ? undefined : selectedCategory,
-    },
-    { staleTime: 30_000 }
-  );
-  const visibleBooks = (databaseStories.data ?? []).map(mapStoryToBook);
-  const categories = Array.from(
-    new Set((databaseStories.data ?? []).map(story => story.category))
-  )
-    .slice(0, 6)
-    .map((label, index) => ({
-      label,
-      count: "",
-      color: categoryStyles[index % categoryStyles.length],
-    }));
+  // Accumulate pages for "Load more"; reset whenever filters change.
+  useEffect(() => {
+    if (!databaseStories.data) return;
+    if (page === 0) setExtraBooks(databaseStories.data);
+    else
+      setExtraBooks(current => {
+        const seen = new Set(current.map(story => story.id));
+        return [
+          ...current,
+          ...databaseStories.data!.filter(story => !seen.has(story.id)),
+        ];
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [databaseStories.data, page]);
+  const visibleBooks = extraBooks.map(mapStoryToBook);
+  const hasMore = (databaseStories.data?.length ?? 0) === PAGE_SIZE;
+  const updateUrl = (next: {
+    q?: string;
+    category?: string;
+    sort?: StorySort;
+  }) => {
+    const merged = new URLSearchParams();
+    const q = next.q ?? search;
+    const category = next.category ?? selectedCategory;
+    const nextSort = next.sort ?? sort;
+    if (q) merged.set("q", q);
+    if (category !== "All stories") merged.set("category", category);
+    if (nextSort !== "recent") merged.set("sort", nextSort);
+    const query = merged.toString();
+    navigate(query ? `/discover?${query}` : "/discover", { replace: true });
+  };
+  const resetPaging = () => {
+    setPage(0);
+    setExtraBooks([]);
+  };
   const handleSave = (id: string) => {
-    const story = databaseStories.data?.find(item => item.slug === id);
+    const story = extraBooks.find(item => item.slug === id);
     if (!isAuthenticated || !story) {
       startLogin();
       return;
@@ -636,7 +690,13 @@ export function Discover() {
     saveStory.mutate({ storyId: story.id });
   };
   return (
-    <AppShell searchValue={search} setSearchValue={setSearch}>
+    <AppShell
+      searchValue={search}
+      setSearchValue={value => {
+        setSearch(value);
+        resetPaging();
+      }}
+    >
       <main className="container page-main discover-page">
         <div className="page-intro">
           <div>
@@ -649,48 +709,92 @@ export function Discover() {
           <div className="discover-micro">
             <Sparkles size={18} />
             <span>
-              New stories
+              Books by many
               <br />
-              <strong>every week</strong>
+              <strong>Christian writers</strong>
             </span>
           </div>
         </div>
         <div className="category-pills">
           <button
             className={selectedCategory === "All stories" ? "active" : ""}
-            onClick={() => setSelectedCategory("All stories")}
+            onClick={() => {
+              setSelectedCategory("All stories");
+              resetPaging();
+              updateUrl({ category: "All stories" });
+            }}
           >
             All stories
           </button>
-          {categories.map(category => (
+          {(categoriesQuery.data ?? []).map(row => (
             <button
-              className={selectedCategory === category.label ? "active" : ""}
-              onClick={() => setSelectedCategory(category.label)}
-              key={category.label}
+              className={selectedCategory === row.category ? "active" : ""}
+              onClick={() => {
+                setSelectedCategory(row.category);
+                resetPaging();
+                updateUrl({ category: row.category });
+              }}
+              key={row.category}
             >
-              {category.label}
+              {row.category} <small>{row.count}</small>
             </button>
           ))}
         </div>
         <div className="discover-toolbar">
           <span>
-            <strong>{visibleBooks.length}</strong> stories to explore
+            <strong>{visibleBooks.length}</strong>{" "}
+            {visibleBooks.length === 1 ? "story" : "stories"} shown
+            {search ? <> for “{search}”</> : null}
           </span>
-          <button className="sort-button">
-            Most recent <ChevronDown size={15} />
-          </button>
+          <label className="sort-control">
+            Sort by{" "}
+            <select
+              aria-label="Sort stories"
+              value={sort}
+              onChange={event => {
+                const nextSort = normalizeStorySort(event.target.value);
+                setSort(nextSort);
+                resetPaging();
+                updateUrl({ sort: nextSort });
+              }}
+            >
+              <option value="recent">Most recent</option>
+              <option value="rating">Highest rated</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </label>
         </div>
-        {visibleBooks.length ? (
-          <div className="book-grid book-grid-discover">
-            {visibleBooks.map(book => (
-              <BookCard
-                key={book.id}
-                book={book}
-                saved={savedIds.includes(book.id)}
-                onSave={handleSave}
-              />
-            ))}
+        {databaseStories.isLoading && page === 0 ? (
+          <div className="empty-state">
+            <Search size={28} />
+            <h3>Loading stories…</h3>
           </div>
+        ) : visibleBooks.length ? (
+          <>
+            <div className="book-grid book-grid-discover">
+              {visibleBooks.map(book => (
+                <BookCard
+                  key={book.id}
+                  book={book}
+                  saved={savedIds.includes(book.id)}
+                  onSave={handleSave}
+                />
+              ))}
+            </div>
+            {hasMore && (
+              <div className="load-more-row">
+                <button
+                  className="button button-outline"
+                  disabled={databaseStories.isFetching}
+                  onClick={() => setPage(value => value + 1)}
+                >
+                  {databaseStories.isFetching
+                    ? "Loading…"
+                    : "Load more stories"}
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <div className="empty-state">
             <Search size={28} />
@@ -711,10 +815,40 @@ export function Library() {
   const progressQuery = trpc.reader.progressList.useQuery(undefined, {
     enabled: isAuthenticated,
   });
+  const toggleSave = trpc.reader.toggleSave.useMutation({
+    onSuccess: result => {
+      void savedQuery.refetch();
+      toast(
+        result.saved ? "Saved to your library" : "Removed from your library"
+      );
+    },
+    onError: error => toast(error.message),
+  });
   const savedBooks =
     savedQuery.data?.map(row => mapStoryToBook(row.story)) ?? [];
+  const stats = readingStats(
+    (progressQuery.data ?? []).map(row => row.progress.progressPercent)
+  );
   const progress = progressQuery.data?.[0];
   const currentBook = progress ? mapStoryToBook(progress.story) : savedBooks[0];
+  if (!isAuthenticated)
+    return (
+      <AppShell>
+        <main className="container page-main">
+          <div className="empty-state">
+            <Bookmark size={28} />
+            <h3>Sign in to see your library</h3>
+            <p>Saved stories and reading progress live with your account.</p>
+            <button
+              className="button button-primary"
+              onClick={() => startLogin()}
+            >
+              Sign in
+            </button>
+          </div>
+        </main>
+      </AppShell>
+    );
   return (
     <AppShell>
       <main className="container page-main library-page">
@@ -732,11 +866,11 @@ export function Library() {
               <span>saved</span>
             </div>
             <div>
-              <strong>{progress ? "01" : "00"}</strong>
+              <strong>{String(stats.reading).padStart(2, "0")}</strong>
               <span>reading</span>
             </div>
             <div>
-              <strong>00</strong>
+              <strong>{String(stats.finished).padStart(2, "0")}</strong>
               <span>finished</span>
             </div>
           </div>
@@ -794,8 +928,11 @@ export function Library() {
                 key={book.id}
                 book={book}
                 saved
-                onSave={() => {
-                  void savedQuery.refetch();
+                onSave={id => {
+                  const row = savedQuery.data?.find(
+                    item => item.story.slug === id
+                  );
+                  if (row) toggleSave.mutate({ storyId: row.story.id });
                 }}
               />
             ))}
@@ -829,6 +966,17 @@ export function BookDetail() {
   });
   const toggleSave = trpc.reader.toggleSave.useMutation({
     onSuccess: () => void savedQuery.refetch(),
+    onError: error => toast(error.message),
+  });
+  const followMutation = trpc.community.toggleFollow.useMutation({
+    onSuccess: result => {
+      void databaseStory.refetch();
+      toast(
+        result.following
+          ? `You are now following ${databaseStory.data?.author.name ?? "this author"}`
+          : `Unfollowed ${databaseStory.data?.author.name ?? "this author"}`
+      );
+    },
     onError: error => toast(error.message),
   });
   const [saved, setSaved] = useState(false);
@@ -890,7 +1038,17 @@ export function BookDetail() {
                 </div>
                 <div className="detail-rating">
                   <Rating book={book} />
-                  <span className="rating-stars">★★★★★</span>
+                  {book.reviews > 0 ? (
+                    <span
+                      className="rating-stars"
+                      aria-label={`Rated ${book.rating} out of 5 from ${book.reviews} reviews`}
+                    >
+                      {"★".repeat(filledStars(book.rating))}
+                      {"☆".repeat(5 - filledStars(book.rating))}
+                    </span>
+                  ) : (
+                    <span>No reviews yet</span>
+                  )}
                 </div>
                 <p className="detail-description">{book.description}</p>
                 <div className="detail-actions">
@@ -919,7 +1077,18 @@ export function BookDetail() {
                   <button
                     className="icon-button"
                     aria-label="Share story"
-                    onClick={() => toast("Share link copied")}
+                    onClick={async () => {
+                      const outcome = await shareLink({
+                        title: book.title,
+                        text: book.description,
+                        url: window.location.href,
+                      });
+                      if (outcome === "copied") toast("Share link copied");
+                      else if (outcome === "failed")
+                        toast(
+                          "Could not copy the link — copy it from the address bar"
+                        );
+                    }}
                   >
                     <Share2 size={17} />
                   </button>
@@ -933,7 +1102,10 @@ export function BookDetail() {
                     <BookOpen size={15} /> {book.chapters} chapters
                   </span>
                   <span>
-                    <Check size={15} /> Completed
+                    <Check size={15} />{" "}
+                    {databaseStory.data?.status === "published"
+                      ? "Published"
+                      : databaseStory.data?.status}
                   </span>
                 </div>
               </div>
@@ -944,12 +1116,10 @@ export function BookDetail() {
           <div className="detail-body-main">
             <div className="detail-section">
               <h2>About this story</h2>
-              <p>
-                {book.description} This is a story for readers who enjoy a
-                little wonder alongside their truth, and who believe that faith
-                is allowed to ask honest questions. Settle in, take your time,
-                and let the words meet you where you are.
-              </p>
+              <p>{book.description}</p>
+              {databaseStory.data?.subtitle && (
+                <p>{databaseStory.data.subtitle}</p>
+              )}
             </div>
             <div className="detail-section review-section">
               <div className="review-heading">
@@ -1014,7 +1184,9 @@ export function BookDetail() {
                 serverReviews.map(row => (
                   <div className="review-card" key={row.review.id}>
                     <div className="review-person">
-                      <span className="author-avatar lavender">R</span>
+                      <span className="author-avatar lavender">
+                        {initialsOf(row.user?.name ?? "Reader")}
+                      </span>
                       <div>
                         <strong>{row.user?.name ?? "Reader"}</strong>
                         <span>
@@ -1043,24 +1215,72 @@ export function BookDetail() {
             <div className="author-card">
               <span className="mini-label">Meet the author</span>
               <div className="author-card-person">
-                <span className="large-author-avatar">OM</span>
+                <span className="large-author-avatar">
+                  {initialsOf(databaseStory.data?.author.name ?? book.author)}
+                </span>
                 <div>
-                  <h3>{book.author}</h3>
-                  <p>Writer · Storyteller · Christian creative</p>
+                  <h3>{databaseStory.data?.author.name ?? book.author}</h3>
+                  <p>
+                    {databaseStory.data?.author.followers !== null &&
+                    databaseStory.data?.author.followers !== undefined
+                      ? `${databaseStory.data.author.followers} ${
+                          databaseStory.data.author.followers === 1
+                            ? "follower"
+                            : "followers"
+                        }`
+                      : "Author on Blossom"}
+                  </p>
                 </div>
               </div>
-              <p>
-                Writing stories about ordinary people finding extraordinary
-                courage in everyday faith.
-              </p>
-              <button className="button button-outline full-button">
-                Follow author <span>128 followers</span>
-              </button>
+              {databaseStory.data?.author.bio && (
+                <p>{databaseStory.data.author.bio}</p>
+              )}
+              {databaseStory.data?.author.canFollow &&
+              databaseStory.data.author.id ? (
+                <button
+                  className="button button-outline full-button"
+                  disabled={followMutation.isPending}
+                  onClick={() => {
+                    if (!isAuthenticated) return startLogin();
+                    followMutation.mutate({
+                      writerId: databaseStory.data!.author.id!,
+                    });
+                  }}
+                >
+                  {databaseStory.data.author.following
+                    ? "Following — tap to unfollow"
+                    : "Follow author"}
+                </button>
+              ) : null}
+              {databaseStory.data?.author.id ? (
+                <Link
+                  href={`/authors/${databaseStory.data.author.id}`}
+                  className="arrow-link"
+                >
+                  View author page <ArrowRight size={14} />
+                </Link>
+              ) : null}
             </div>
-            <div className="more-card">
-              <span className="mini-label">Keep exploring</span>
-              <h3>More like this</h3>
-            </div>
+            {(databaseStory.data?.moreLikeThis.length ?? 0) > 0 && (
+              <div className="more-card">
+                <span className="mini-label">Keep exploring</span>
+                <h3>More like this</h3>
+                <div className="more-like-list">
+                  {databaseStory.data!.moreLikeThis.map(story => (
+                    <Link
+                      key={story.id}
+                      href={`/book/${story.slug}`}
+                      className="more-like-item"
+                    >
+                      <strong>{story.title}</strong>
+                      <span>
+                        {story.authorName} · {story.category}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
           </aside>
         </section>
       </main>
@@ -1081,8 +1301,24 @@ export function Reader() {
   const storyId = databaseStory.data?.id ?? 0;
   const totalChapters = databaseStory.data?.chapters?.length ?? 0;
   const [chapter, setChapter] = useState(0);
-  const [fontSize, setFontSize] = useState("medium");
+  const [fontSize, setFontSize] = useState<string>(() => {
+    try {
+      const stored = localStorage.getItem("blossom-reader-font-size");
+      return stored === "small" || stored === "large" ? stored : "medium";
+    } catch {
+      return "medium";
+    }
+  });
   const [showSettings, setShowSettings] = useState(false);
+  const [showToc, setShowToc] = useState(false);
+  const changeFontSize = (value: string) => {
+    setFontSize(value);
+    try {
+      localStorage.setItem("blossom-reader-font-size", value);
+    } catch {
+      // Storage unavailable (private mode): size still applies this session.
+    }
+  };
   const progressQuery = trpc.reader.progress.useQuery(
     { storyId },
     { enabled: isAuthenticated && storyId > 0 }
@@ -1093,13 +1329,21 @@ export function Reader() {
       setChapter(Math.max(0, progressQuery.data.chapterNumber - 1));
   }, [progressQuery.data]);
   useEffect(() => {
-    if (isAuthenticated && Number.isFinite(storyId))
+    if (
+      isAuthenticated &&
+      Number.isInteger(storyId) &&
+      storyId > 0 &&
+      totalChapters > 0 &&
+      chapter >= 0 &&
+      chapter < totalChapters
+    )
       saveProgress.mutate({
         storyId,
         chapterNumber: chapter + 1,
         progressPercent: Math.round(((chapter + 1) / totalChapters) * 100),
       });
-  }, [chapter, storyId, totalChapters]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapter, storyId, totalChapters, isAuthenticated]);
   const current = databaseStory.data?.chapters?.[chapter];
   if (!book || !current || totalChapters === 0)
     return (
@@ -1137,8 +1381,16 @@ export function Reader() {
             {Math.round(((chapter + 1) / totalChapters) * 100)}% complete
           </span>
           <button
+            onClick={() => setShowToc(value => !value)}
+            aria-label="Table of contents"
+            aria-expanded={showToc}
+          >
+            <BookOpen size={19} />
+          </button>
+          <button
             onClick={() => setShowSettings(value => !value)}
             aria-label="Reading settings"
+            aria-expanded={showSettings}
           >
             <MoreHorizontal size={20} />
           </button>
@@ -1149,19 +1401,19 @@ export function Reader() {
             <div>
               <button
                 className={fontSize === "small" ? "selected" : ""}
-                onClick={() => setFontSize("small")}
+                onClick={() => changeFontSize("small")}
               >
                 A
               </button>
               <button
                 className={fontSize === "medium" ? "selected" : ""}
-                onClick={() => setFontSize("medium")}
+                onClick={() => changeFontSize("medium")}
               >
                 A
               </button>
               <button
                 className={fontSize === "large" ? "selected" : ""}
-                onClick={() => setFontSize("large")}
+                onClick={() => changeFontSize("large")}
               >
                 A
               </button>
@@ -1169,6 +1421,28 @@ export function Reader() {
           </div>
         )}
       </header>
+      {showToc && (
+        <nav className="reader-toc" aria-label="Chapters">
+          <ol>
+            {databaseStory.data!.chapters.map((entry, index) => (
+              <li key={entry.id}>
+                <button
+                  className={index === chapter ? "active" : ""}
+                  aria-current={index === chapter ? "true" : undefined}
+                  onClick={() => {
+                    setChapter(index);
+                    setShowToc(false);
+                  }}
+                >
+                  <span>Chapter {index + 1}</span>
+                  <strong>{entry.title}</strong>
+                  <small>{estimateReadMinutes(entry.body)} min</small>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <div className="reader-progress">
         <span
           style={{
@@ -1180,14 +1454,18 @@ export function Reader() {
         <div className="reader-chapter-kicker">
           <span>Chapter {chapter + 1}</span>
           <span>•</span>
-          <span>8 min read</span>
+          <span>{estimateReadMinutes(current.body)} min read</span>
         </div>
         <h1>{current.title}</h1>
         <div className="chapter-rule">
           <span>✦</span>
         </div>
         <div className="reader-prose">
-          <p className="drop-cap">{current.body}</p>
+          {splitParagraphs(current.body).map((paragraph, index) => (
+            <p key={index} className={index === 0 ? "drop-cap" : undefined}>
+              {paragraph}
+            </p>
+          ))}
         </div>
         <div className="reader-next">
           <button
@@ -1210,233 +1488,12 @@ export function Reader() {
                 });
             }}
           >
-            Next chapter <ArrowRight size={17} />
+            {chapter < totalChapters - 1 ? "Next chapter" : "Finish"}{" "}
+            <ArrowRight size={17} />
           </button>
         </div>
       </main>
     </div>
-  );
-}
-
-export function Create() {
-  const [published, setPublished] = useState(false);
-  const [form, setForm] = useState({
-    title: "",
-    type: "Story",
-    description: "",
-  });
-  if (published)
-    return (
-      <AppShell>
-        <main className="container page-main success-page">
-          <div className="success-icon">
-            <Check size={28} />
-          </div>
-          <p className="eyebrow eyebrow-coral">Beautiful beginning</p>
-          <h1>
-            Your story is <em>in motion.</em>
-          </h1>
-          <p>
-            Your draft has been saved. In the full publishing flow, our review
-            team will take a look before it goes live.
-          </p>
-          <Link href="/profile" className="button button-primary">
-            Go to your writer profile <ArrowRight size={17} />
-          </Link>
-        </main>
-      </AppShell>
-    );
-  return (
-    <AppShell>
-      <main className="container page-main create-page">
-        <div className="page-intro">
-          <div>
-            <p className="eyebrow eyebrow-coral">The writer’s desk</p>
-            <h1>
-              Make room for a <em>story.</em>
-            </h1>
-            <p>Start with a spark. You can shape the rest as you go.</p>
-          </div>
-          <span className="desk-icon">
-            <Feather size={22} />
-          </span>
-        </div>
-        <div className="create-layout">
-          <form
-            className="story-form"
-            onSubmit={event => {
-              event.preventDefault();
-              if (!form.title.trim()) {
-                toast("Give your story a title first");
-                return;
-              }
-              setPublished(true);
-            }}
-          >
-            <div className="form-field">
-              <label htmlFor="type">What are you creating?</label>
-              <div className="type-options">
-                {["Story", "Article", "Journal"].map(type => (
-                  <button
-                    type="button"
-                    className={form.type === type ? "selected" : ""}
-                    onClick={() => setForm(current => ({ ...current, type }))}
-                    key={type}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="form-field">
-              <label htmlFor="title">Title</label>
-              <input
-                id="title"
-                value={form.title}
-                onChange={event =>
-                  setForm(current => ({
-                    ...current,
-                    title: event.target.value,
-                  }))
-                }
-                placeholder="Give your story a name"
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="description">
-                A little about it <span>optional</span>
-              </label>
-              <textarea
-                id="description"
-                value={form.description}
-                onChange={event =>
-                  setForm(current => ({
-                    ...current,
-                    description: event.target.value,
-                  }))
-                }
-                placeholder="What do you hope a reader feels?"
-                rows={5}
-              />
-            </div>
-            <div className="form-footer">
-              <span>
-                <span className="status-dot" /> Draft saved locally
-              </span>
-              <button className="button button-primary" type="submit">
-                Save draft <ArrowRight size={17} />
-              </button>
-            </div>
-          </form>
-          <aside className="create-aside">
-            <div className="prompt-card">
-              <Sparkles size={18} />
-              <span className="mini-label">A little prompt</span>
-              <p>Write about a time you found grace in an ordinary place.</p>
-              <button
-                className="text-button"
-                onClick={() =>
-                  setForm(current => ({
-                    ...current,
-                    description:
-                      "A story about finding grace in an ordinary place.",
-                  }))
-                }
-              >
-                Use this prompt <ArrowRight size={15} />
-              </button>
-            </div>
-            <div className="creator-note">
-              <span>“</span>
-              <p>
-                You don't have to know where a story ends to begin telling the
-                truth.
-              </p>
-              <small>— The Blossom team</small>
-            </div>
-          </aside>
-        </div>
-      </main>
-    </AppShell>
-  );
-}
-
-export function Profile() {
-  const { user, isAuthenticated } = useAuth();
-  return (
-    <AppShell>
-      <main className="container page-main profile-page">
-        <div className="profile-hero">
-          <span className="profile-avatar">
-            {isAuthenticated && user?.name
-              ? user.name.slice(0, 2).toUpperCase()
-              : "YO"}
-          </span>
-          <div>
-            <p className="eyebrow eyebrow-coral">Your Blossom profile</p>
-            <h1>
-              {isAuthenticated && user?.name ? user.name : "Your reading life."}
-            </h1>
-            <p>
-              {isAuthenticated
-                ? "Reader · Story lover"
-                : "Sign in to keep your reading life in one place."}
-            </p>
-          </div>
-          {!isAuthenticated && (
-            <button
-              className="button button-primary"
-              onClick={() => startLogin()}
-            >
-              Create free account <ArrowRight size={17} />
-            </button>
-          )}
-        </div>
-        <div className="profile-grid">
-          <div className="profile-panel">
-            <span className="mini-label">Your activity</span>
-            <div className="activity-stat">
-              <strong>14</strong>
-              <span>
-                minutes read
-                <br />
-                this week
-              </span>
-            </div>
-            <div className="activity-stat">
-              <strong>02</strong>
-              <span>
-                stories saved
-                <br />
-                for later
-              </span>
-            </div>
-            <div className="activity-stat">
-              <strong>01</strong>
-              <span>
-                story
-                <br />
-                in progress
-              </span>
-            </div>
-          </div>
-          <div className="profile-panel profile-panel-wide">
-            <span className="mini-label">A note for you</span>
-            <h2>
-              Keep making space for the words that make you more{" "}
-              <em>yourself.</em>
-            </h2>
-            <p>
-              There is no right pace here. Just a story, a little time, and the
-              next page.
-            </p>
-            <Link href="/discover" className="arrow-link">
-              Find a new story <ArrowRight size={16} />
-            </Link>
-          </div>
-        </div>
-      </main>
-    </AppShell>
   );
 }
 

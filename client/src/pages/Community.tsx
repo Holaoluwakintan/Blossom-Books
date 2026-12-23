@@ -9,10 +9,8 @@ import {
   Check,
   Compass,
   Feather,
-  Heart,
   MoreHorizontal,
   PenLine,
-  Search,
   Send,
   Share2,
   Sparkles,
@@ -23,6 +21,9 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import { AccountMenu, HeaderSearch } from "@/components/AppChrome";
+import { shareLink } from "@/lib/share";
+import { estimateReadMinutes, splitParagraphs } from "@shared/product";
 type Profile = {
   id: number;
   name: string;
@@ -81,18 +82,16 @@ function setSocialMeta(title: string, description: string) {
     document.title = "Blossom Stories — Find your next favorite";
   };
 }
-async function sharePublicPage(title: string, text: string) {
-  const url = window.location.href;
-  if (navigator.share) {
-    try {
-      await navigator.share({ title, text, url });
-      return;
-    } catch {
-      return;
-    }
-  }
-  await navigator.clipboard?.writeText(url);
-  toast("Share link copied", { icon: <Share2 size={14} /> });
+async function sharePublicPage(title: string, text: string, url?: string) {
+  const outcome = await shareLink({
+    title,
+    text,
+    url: url ?? window.location.href,
+  });
+  if (outcome === "copied")
+    toast("Share link copied", { icon: <Share2 size={14} /> });
+  else if (outcome === "failed")
+    toast("Could not copy the link — copy it from the address bar");
 }
 function initials(name: string) {
   return name
@@ -103,7 +102,6 @@ function initials(name: string) {
     .toUpperCase();
 }
 function CommunityHeader() {
-  const { user, isAuthenticated } = useAuth();
   return (
     <header className="app-header">
       <div className="header-inner">
@@ -134,22 +132,8 @@ function CommunityHeader() {
             <Bell size={17} />
             <span />
           </Link>
-          <div className="header-search">
-            <Search size={16} />
-            <input placeholder="Search Blossom" />
-          </div>
-          {isAuthenticated ? (
-            <span className="avatar-button">
-              {(user?.name ?? "M").slice(0, 1).toUpperCase()}
-            </span>
-          ) : (
-            <button
-              className="text-button sign-in"
-              onClick={() => startLogin()}
-            >
-              Sign in
-            </button>
-          )}
+          <HeaderSearch placeholder="Search Blossom" />
+          <AccountMenu />
         </div>
       </div>
     </header>
@@ -248,9 +232,13 @@ function FollowButton({
 function FeedCard({
   item,
   onReport,
+  saved,
+  onToggleSave,
 }: {
   item: FeedItem;
   onReport: (target: { id: number; kind: FeedItem["kind"] }) => void;
+  saved: boolean;
+  onToggleSave: (storyId: number) => void;
 }) {
   const href =
     item.kind === "journal"
@@ -294,22 +282,20 @@ function FeedCard({
       <div className="feed-card-footer">
         <span>{item.category}</span>
         <span className="feed-actions">
+          {item.kind === "book" && (
+            <button aria-pressed={saved} onClick={() => onToggleSave(item.id)}>
+              <Bookmark size={15} fill={saved ? "currentColor" : "none"} />{" "}
+              {saved ? "Saved" : "Save"}
+            </button>
+          )}
           <button
             onClick={() =>
-              toast("Saved to your reading life", {
-                icon: <Bookmark size={14} />,
-              })
-            }
-          >
-            <Bookmark size={15} /> Save
-          </button>
-          <button
-            onClick={() => {
-              void navigator.clipboard?.writeText(
+              void sharePublicPage(
+                item.title,
+                item.excerpt,
                 `${window.location.origin}${href}`
-              );
-              toast("Share link copied", { icon: <Share2 size={14} /> });
-            }}
+              )
+            }
           >
             <Share2 size={15} /> Share
           </button>
@@ -350,8 +336,24 @@ export default function Community() {
     },
     onError: error => toast(error.message || "Could not publish journal"),
   });
+  const savedQuery = trpc.reader.library.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+  const toggleSave = trpc.reader.toggleSave.useMutation({
+    onSuccess: result => {
+      void savedQuery.refetch();
+      toast(
+        result.saved ? "Saved to your library" : "Removed from your library",
+        {
+          icon: <Bookmark size={14} />,
+        }
+      );
+    },
+    onError: error => toast(error.message),
+  });
   const announcementMutation = trpc.community.createAnnouncement.useMutation({
     onSuccess: () => {
+      void utils.community.feed.invalidate();
       setDraft("");
       setComposerOpen(false);
       toast("Announcement shared with your followers", {
@@ -537,8 +539,15 @@ export default function Community() {
             )}
             {feed.map(item => (
               <FeedCard
-                key={item.id}
+                key={`${item.kind}-${item.id}`}
                 item={item}
+                saved={Boolean(
+                  savedQuery.data?.some(row => row.story.id === item.id)
+                )}
+                onToggleSave={storyId => {
+                  if (!isAuthenticated) return startLogin();
+                  toggleSave.mutate({ storyId });
+                }}
                 onReport={target => {
                   setReportTarget(target);
                   setReportOpen(true);
@@ -680,6 +689,7 @@ function ReportModal({
 }
 
 export function AuthorPage() {
+  const [tab, setTab] = useState<"work" | "journal" | "about">("work");
   const [, params] = useRoute("/authors/:slug");
   const profileId = Number(params?.slug);
   const { user, isAuthenticated } = useAuth();
@@ -804,23 +814,77 @@ export function AuthorPage() {
             )}
           </div>
         </section>
-        <div className="author-tabs">
-          <span className="active">Published work</span>
-          <span>Journal</span>
-          <span>About</span>
+        <div
+          className="author-tabs"
+          role="tablist"
+          aria-label="Author sections"
+        >
+          <button
+            role="tab"
+            aria-selected={tab === "work"}
+            className={tab === "work" ? "active" : ""}
+            onClick={() => setTab("work")}
+          >
+            Published work <small>{profile.stories.length}</small>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "journal"}
+            className={tab === "journal" ? "active" : ""}
+            onClick={() => setTab("journal")}
+          >
+            Journal <small>{profile.journals.length}</small>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "about"}
+            className={tab === "about" ? "active" : ""}
+            onClick={() => setTab("about")}
+          >
+            About
+          </button>
         </div>
         <section className="author-content-grid">
           <div>
-            <div className="author-bio-block">
-              <span className="mini-label">
-                About {publicProfile.name.split(" ")[0]}
-              </span>
-              <p>
-                {profile.user.bio ||
-                  "A Blossom writer sharing stories, reflections, and the small truths that make faith feel close to home."}
-              </p>
-            </div>
-            {profile.stories.length > 0 && (
+            {tab === "about" && (
+              <div className="author-bio-block">
+                <span className="mini-label">
+                  About {publicProfile.name.split(" ")[0]}
+                </span>
+                <p>
+                  {profile.user.bio ||
+                    `${publicProfile.name} has not added a bio yet.`}
+                </p>
+                {profile.user.location && <p>{profile.user.location}</p>}
+                {profile.user.website && (
+                  <p>
+                    <a
+                      href={
+                        profile.user.website.startsWith("http")
+                          ? profile.user.website
+                          : `https://${profile.user.website}`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {profile.user.website.replace(/^https?:\/\//, "")}
+                    </a>
+                  </p>
+                )}
+                <p>
+                  {profile.followers}{" "}
+                  {profile.followers === 1 ? "follower" : "followers"} ·{" "}
+                  {profile.stories.length} published{" "}
+                  {profile.stories.length === 1 ? "book" : "books"} ·{" "}
+                  {profile.journals.length} published{" "}
+                  {profile.journals.length === 1 ? "journal" : "journals"}
+                </p>
+              </div>
+            )}
+            {tab === "work" && profile.stories.length === 0 && (
+              <p>No published books yet.</p>
+            )}
+            {tab === "work" && profile.stories.length > 0 && (
               <>
                 <h2>Published stories</h2>
                 <div className="author-book-list">
@@ -849,7 +913,10 @@ export function AuthorPage() {
                 </div>
               </>
             )}
-            {profile.journals.length > 0 && (
+            {tab === "journal" && profile.journals.length === 0 && (
+              <p>No published journals yet.</p>
+            )}
+            {tab === "journal" && profile.journals.length > 0 && (
               <>
                 <h2>Published journals</h2>
                 <div className="author-book-list">
@@ -940,7 +1007,7 @@ export function JournalPage() {
               By <strong>{journal.author.name}</strong>
               <small>
                 Published {formatTime(journal.publishedAt ?? journal.createdAt)}{" "}
-                · 6 min read
+                · {estimateReadMinutes(journal.body)} min read
               </small>
             </span>
           </div>
@@ -948,19 +1015,10 @@ export function JournalPage() {
             <span>✦</span>
           </div>
           <p className="journal-lead">{journal.excerpt}</p>
-          {journal.body.split(/\n+/).map(paragraph => (
-            <p key={paragraph}>{paragraph}</p>
+          {splitParagraphs(journal.body).map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
           ))}
           <div className="journal-actions">
-            <button
-              onClick={() =>
-                toast("Saved to your reading life", {
-                  icon: <Bookmark size={14} />,
-                })
-              }
-            >
-              <Bookmark size={16} /> Save
-            </button>
             <button
               onClick={() =>
                 void sharePublicPage(journal.title, journal.excerpt)
@@ -968,13 +1026,9 @@ export function JournalPage() {
             >
               <Share2 size={16} /> Share
             </button>
-            <button
-              onClick={() =>
-                toast("Responses will be available when sign-in is configured")
-              }
-            >
-              <Heart size={16} /> Respond
-            </button>
+            <Link href={`/authors/${journal.author.id}`}>
+              More from {journal.author.name}
+            </Link>
           </div>
         </div>
       </main>

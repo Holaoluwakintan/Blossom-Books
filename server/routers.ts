@@ -21,6 +21,7 @@ import {
   createReview,
   deleteAccount,
   getAdminBook,
+  getCatalogueStats,
   getCommunityFeed,
   getMyProfile,
   getPublicAuthorProfile,
@@ -31,6 +32,7 @@ import {
   listBlockedUsers,
   listModerationItems,
   listNotifications,
+  listStoryCategories,
   listPendingBooks,
   listPublicProfiles,
   listReports,
@@ -84,6 +86,7 @@ export const appRouter = router({
             query: z.string().trim().max(120).optional(),
             limit: z.number().int().min(1).max(100).default(50),
             offset: z.number().int().min(0).max(100000).default(0),
+            sort: z.enum(["recent", "rating", "title"]).default("recent"),
           })
           .optional()
       )
@@ -92,9 +95,12 @@ export const appRouter = router({
           input?.query,
           input?.category,
           input?.limit ?? 50,
-          input?.offset ?? 0
+          input?.offset ?? 0,
+          input?.sort ?? "recent"
         )
       ),
+    categories: publicProcedure.query(() => listStoryCategories()),
+    stats: publicProcedure.query(() => getCatalogueStats()),
     bySlug: publicProcedure
       .input(z.object({ slug: z.string().trim().min(1).max(180) }))
       .query(({ ctx, input }) =>

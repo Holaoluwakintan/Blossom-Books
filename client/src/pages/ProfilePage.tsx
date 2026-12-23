@@ -218,7 +218,17 @@ export default function ProfilePage() {
         ) : tab === "journals" ? (
           <JournalList journals={profile.journals} />
         ) : (
-          <Overview profile={profile} />
+          <Overview
+            profile={profile}
+            togglingVisibility={update.isPending}
+            onToggleVisibility={() =>
+              update.mutate({
+                ...form,
+                profileVisibility:
+                  user.profileVisibility === "private" ? "public" : "private",
+              })
+            }
+          />
         )}
       </main>
     </AppShell>
@@ -226,8 +236,12 @@ export default function ProfilePage() {
 }
 function Overview({
   profile,
+  onToggleVisibility,
+  togglingVisibility,
 }: {
   profile: NonNullable<ReturnType<typeof Object> & { user: unknown }> | any;
+  onToggleVisibility: () => void;
+  togglingVisibility: boolean;
 }) {
   const journals = profile.journals as Array<{
     id: number;
@@ -244,9 +258,23 @@ function Overview({
           {profile.user.bio ||
             "Add a short bio so readers know what moves you to write."}
         </p>
-        <button className="text-button" onClick={() => undefined}>
+        <p>
           Your profile is{" "}
           {profile.user.profileVisibility === "private" ? "private" : "public"}
+          {profile.user.profileVisibility === "private"
+            ? " — only you can see it in the community."
+            : " — readers can find you in the community."}
+        </p>
+        <button
+          className="button button-outline"
+          disabled={togglingVisibility}
+          onClick={onToggleVisibility}
+        >
+          {togglingVisibility
+            ? "Saving…"
+            : profile.user.profileVisibility === "private"
+              ? "Make my profile public"
+              : "Make my profile private"}
         </button>
       </section>
       <section className="profile-section">

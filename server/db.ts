@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   count,
   desc,
   eq,
@@ -44,6 +45,7 @@ import {
   type ReportTargetType,
 } from "./safety";
 import { storageDelete, storagePut } from "./storage";
+import { normalizeStorySort, type StorySort } from "../shared/product";
 
 /** User-facing failure: message is safe to show (see error masking). */
 export function fail(
@@ -473,19 +475,104 @@ export async function getPublishedStoryBySlug(slug: string, viewerId?: number) {
         visibleReviews.length
       ).toFixed(1)
     : (story[0].rating ?? "0");
+  // Real author card: profile bio (falling back to the book's authorBio),
+  // real follower count and follow state. Private/blocked authors expose
+  // no count and cannot be followed from here (Phase 2 rules).
+  let author: {
+    id: number | null;
+    name: string;
+    bio: string | null;
+    followers: number | null;
+    following: boolean;
+    canFollow: boolean;
+  } = {
+    id: story[0].authorId,
+    name: story[0].authorName,
+    bio: story[0].authorBio,
+    followers: null,
+    following: false,
+    canFollow: false,
+  };
+  if (story[0].authorId) {
+    const authorRow = (
+      await db
+        .select({
+          id: users.id,
+          name: users.name,
+          bio: users.bio,
+          profileVisibility: users.profileVisibility,
+        })
+        .from(users)
+        .where(eq(users.id, story[0].authorId))
+        .limit(1)
+    )[0];
+    if (authorRow) {
+      const isSelf = viewerId === authorRow.id;
+      const hidden =
+        !isSelf &&
+        (isPrivateAuthorHidden(
+          authorRow.profileVisibility,
+          authorRow.id,
+          viewerId
+        ) ||
+          blockedIds.has(authorRow.id));
+      if (!hidden) {
+        const [followerRows, followingRows] = await Promise.all([
+          db
+            .select({ id: follows.id })
+            .from(follows)
+            .where(eq(follows.followingId, authorRow.id)),
+          viewerId && !isSelf
+            ? db
+                .select({ id: follows.id })
+                .from(follows)
+                .where(
+                  and(
+                    eq(follows.followerId, viewerId),
+                    eq(follows.followingId, authorRow.id)
+                  )
+                )
+            : Promise.resolve([]),
+        ]);
+        author = {
+          id: authorRow.id,
+          name: story[0].authorName || authorRow.name || "Blossom writer",
+          bio: authorRow.bio || story[0].authorBio,
+          followers: followerRows.length,
+          following: followingRows.length > 0,
+          canFollow: !isSelf,
+        };
+      }
+    }
+  }
+  const moreLikeThis = await db
+    .select(publicStoryCols)
+    .from(stories)
+    .where(
+      and(
+        eq(stories.status, "published"),
+        eq(stories.category, story[0].category),
+        sql`${stories.id} <> ${story[0].id}`
+      )
+    )
+    .orderBy(desc(stories.createdAt))
+    .limit(4);
   return {
     ...story[0],
     chapters,
     reviews: visibleReviews,
     rating,
     reviewCount: visibleReviews.length || story[0].reviewCount,
+    author,
+    moreLikeThis,
   };
 }
 export async function searchPublishedStories(
   query?: string,
   category?: string,
   limit = 50,
-  offset = 0
+  offset = 0,
+  sort: StorySort = "recent"
 ) {
   const db = await getDb();
   if (!db) return [];
@@ -507,13 +594,64 @@ export async function searchPublishedStories(
         )
       )
     : base;
+  const order =
+    normalizeStorySort(sort) === "title"
+      ? [asc(stories.title), desc(stories.createdAt)]
+      : normalizeStorySort(sort) === "rating"
+        ? [
+            desc(sql`CAST(${stories.rating} AS DECIMAL(3,2))`),
+            desc(stories.reviewCount),
+            desc(stories.createdAt),
+          ]
+        : [desc(stories.createdAt)];
   return db
     .select(publicStoryCols)
     .from(stories)
     .where(where)
-    .orderBy(desc(stories.createdAt))
+    .orderBy(...order)
     .limit(safeLimit)
     .offset(safeOffset);
+}
+
+/** Full published category list with counts (unfiltered, for Discover pills). */
+export async function listStoryCategories() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({ category: stories.category, count: count() })
+    .from(stories)
+    .where(eq(stories.status, "published"))
+    .groupBy(stories.category)
+    .orderBy(asc(stories.category));
+  return rows.map(row => ({
+    category: row.category,
+    count: Number(row.count),
+  }));
+}
+
+/** Real catalogue counts for the homepage (no invented social proof). */
+export async function getCatalogueStats() {
+  const db = await getDb();
+  if (!db) return { publishedBooks: 0, authors: 0, categories: 0 };
+  const [books, authors, categories] = await Promise.all([
+    db
+      .select({ value: count() })
+      .from(stories)
+      .where(eq(stories.status, "published")),
+    db
+      .select({ value: sql<number>`COUNT(DISTINCT ${stories.authorId})` })
+      .from(stories)
+      .where(eq(stories.status, "published")),
+    db
+      .select({ value: sql<number>`COUNT(DISTINCT ${stories.category})` })
+      .from(stories)
+      .where(eq(stories.status, "published")),
+  ]);
+  return {
+    publishedBooks: Number(books[0]?.value ?? 0),
+    authors: Number(authors[0]?.value ?? 0),
+    categories: Number(categories[0]?.value ?? 0),
+  };
 }
 export async function getReadingProgress(userId: number, storyId: number) {
   const db = await getDb();
