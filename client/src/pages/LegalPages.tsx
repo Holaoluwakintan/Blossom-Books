@@ -3,7 +3,7 @@ import { AppShell } from "./Home";
 
 /**
  * Trust pages. Content describes what the code actually does today
- * (Phase 4): Manus OAuth identity, no payments, no analytics/ads.
+ * Manus OAuth identity; Paystack payments only where enabled; no ads.
  * The contact address is a clearly-marked placeholder — delight must
  * replace it with a real monitored address before public launch.
  */
@@ -84,10 +84,14 @@ export function PrivacyPage() {
       </ul>
       <h2>What we do not do</h2>
       <p>
-        Blossom Books does not currently run third-party advertising or
-        analytics trackers, does not sell personal data, and does not process
-        payments — reading and publishing are free. If any of that changes, this
-        policy will be updated before the change takes effect. The email
+        Blossom Books does not run third-party advertising, does not sell
+        personal data, and runs no analytics unless it is explicitly enabled
+        by the operator. Some books may be priced by their writers; where
+        payments are enabled, checkout is handled by Paystack (we never see
+        or store your card details) and we keep an order record — book,
+        amount, status and payment reference — so your library access can be
+        honoured and supported. Where payments are not enabled, priced books
+        cannot be bought and the site says so. The email
         notification preference in settings is stored, but notification emails
         are not currently sent; notifications appear in the app.
       </p>
@@ -138,9 +142,12 @@ export function TermsPage() {
       <h2>The service</h2>
       <p>
         Blossom Books lets readers discover and read books and reflections, and
-        lets writers publish their own work to the community. Reading and
-        publishing are currently free; there are no paid features, purchases or
-        downloads for sale.
+        lets writers publish their own work to the community. Most books are
+        free; a writer may price a book, in which case a free preview remains
+        open and the full book unlocks after purchase where payments are
+        enabled. Buying a book grants you personal reading access (including
+        a plain-text download for your own use); it does not transfer
+        copyright, and you may not redistribute the text.
       </p>
       <h2>Your account</h2>
       <p>

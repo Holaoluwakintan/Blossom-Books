@@ -12,8 +12,10 @@ import {
 import { REPORT_TARGET_TYPES, toSelfUser } from "./safety";
 import {
   actionReport,
+  adminSetEntitlement,
   blockUser,
   bumpSessionVersion,
+  commerceStatus,
   createAnnouncement,
   createComment,
   createJournal,
@@ -29,9 +31,12 @@ import {
   getPublishedStoryBySlug,
   getReadingProgress,
   getWriterBook,
+  initializePurchase,
+  listAdminOrders,
   listBlockedUsers,
   listModerationItems,
   listNotifications,
+  listOwnedBooks,
   listStoryCategories,
   listPendingBooks,
   listPublicProfiles,
@@ -58,6 +63,8 @@ import {
   unblockUser,
   updateMyProfile,
   uploadBookCover,
+  verifyPurchase,
+  writerEarnings,
 } from "./db";
 
 export const appRouter = router({
@@ -103,7 +110,7 @@ export const appRouter = router({
     bySlug: publicProcedure
       .input(z.object({ slug: z.string().trim().min(1).max(180) }))
       .query(({ ctx, input }) =>
-        getPublishedStoryBySlug(input.slug, ctx.user?.id)
+        getPublishedStoryBySlug(input.slug, ctx.user?.id, ctx.user?.role)
       ),
     comments: publicProcedure
       .input(z.object({ storyId: z.number().int().positive() }))
@@ -290,6 +297,9 @@ export const appRouter = router({
               "Cover must be an uploaded image or an https URL"
             )
             .optional(),
+          // Price in kobo (0 = free); bounds re-checked in the data layer.
+          priceKobo: z.number().int().min(0).max(100_000_000).default(0),
+          freePreviewChapters: z.number().int().min(0).max(20).default(1),
           chapters: z
             .array(
               z.object({
@@ -396,6 +406,22 @@ export const appRouter = router({
       .mutation(({ ctx, input }) =>
         moderateComment(input.id, input.status, ctx.user.id)
       ),
+    orders: adminProcedure
+      .input(
+        z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional()
+      )
+      .query(({ input }) => listAdminOrders(input?.limit ?? 50)),
+    setEntitlement: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          storyId: z.number().int().positive(),
+          grant: z.boolean(),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        adminSetEntitlement(ctx.user.id, input.userId, input.storyId, input.grant)
+      ),
     moderateReview: adminProcedure
       .input(
         z.object({
@@ -406,6 +432,34 @@ export const appRouter = router({
       .mutation(({ ctx, input }) =>
         moderateReview(input.id, input.status, ctx.user.id)
       ),
+  }),
+  commerce: router({
+    // Env-gated: configured=false (and no public key) when Paystack keys
+    // are absent. The UI must show honest "not enabled yet" copy then.
+    status: publicProcedure.query(() => commerceStatus()),
+    initialize: protectedProcedure
+      .use(rateLimited("purchase", 20, 3_600_000))
+      .input(z.object({ storyId: z.number().int().positive() }))
+      .mutation(({ ctx, input }) =>
+        initializePurchase(
+          { id: ctx.user.id, email: ctx.user.email },
+          input.storyId
+        )
+      ),
+    verify: protectedProcedure
+      .use(rateLimited("purchase-verify", 60, 3_600_000))
+      .input(
+        z.object({ reference: z.string().trim().min(1).max(100) })
+      )
+      .mutation(({ ctx, input }) =>
+        verifyPurchase(ctx.user.id, input.reference)
+      ),
+    myBooks: protectedProcedure.query(({ ctx }) =>
+      listOwnedBooks(ctx.user.id)
+    ),
+    writerEarnings: protectedProcedure.query(({ ctx }) =>
+      writerEarnings(ctx.user.id)
+    ),
   }),
   uploads: router({
     cover: protectedProcedure

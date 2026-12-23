@@ -18,11 +18,13 @@ import {
   comments,
   coverUploads,
   deletedIdentities,
+  entitlements,
   follows,
   InsertUser,
   journals,
   moderationAuditLog,
   notifications,
+  orders,
   readingProgress,
   reports,
   reviews,
@@ -49,6 +51,25 @@ import {
 } from "./safety";
 import { storageDelete, storagePut } from "./storage";
 import { normalizeStorySort, type StorySort } from "../shared/product";
+import {
+  canReadFullBook,
+  evaluateVerifiedPayment,
+  gateChapters,
+  isPaidBook,
+  summarizeEarnings,
+  MAX_FREE_PREVIEW_CHAPTERS,
+  MAX_PRICE_KOBO,
+  type OrderStatus,
+} from "../shared/commerce";
+import {
+  generateReference,
+  initializeTransaction,
+  paystackConfig,
+  paymentsConfigured,
+  platformFeePercent,
+  verifyTransaction,
+  type VerifiedTransaction,
+} from "./paystack";
 
 /** User-facing failure: message is safe to show (see error masking). */
 export function fail(
@@ -80,6 +101,8 @@ export const publicStoryCols = {
   authorName: stories.authorName,
   authorBio: stories.authorBio,
   status: stories.status,
+  priceKobo: stories.priceKobo,
+  freePreviewChapters: stories.freePreviewChapters,
   rating: stories.rating,
   reviewCount: stories.reviewCount,
   estimatedMinutes: stories.estimatedMinutes,
@@ -438,7 +461,11 @@ export async function listPublishedStories(
     .limit(safeLimit)
     .offset(safeOffset);
 }
-export async function getPublishedStoryBySlug(slug: string, viewerId?: number) {
+export async function getPublishedStoryBySlug(
+  slug: string,
+  viewerId?: number,
+  viewerRole?: string
+) {
   const db = await getDb();
   if (!db) return undefined;
   const story = await db
@@ -559,6 +586,21 @@ export async function getPublishedStoryBySlug(slug: string, viewerId?: number) {
       }
     }
   }
+  // Chapter gating (server-side): paid books return full text only for the
+  // author, an admin, or an entitled reader; everyone else gets the free
+  // preview chapters in full and locked metadata (no body) for the rest.
+  // The mobile client uses this same endpoint, so it inherits the gating.
+  const entitled = viewerId
+    ? await hasEntitlement(viewerId, story[0].id)
+    : false;
+  const access = {
+    priceKobo: story[0].priceKobo,
+    freePreviewChapters: story[0].freePreviewChapters,
+    isAuthor: viewerId !== undefined && story[0].authorId === viewerId,
+    isAdmin: viewerRole === "admin",
+    entitled,
+  };
+  const gatedChapters = gateChapters(chapters, access);
   const moreLikeThis = await db
     .select(publicStoryCols)
     .from(stories)
@@ -573,7 +615,13 @@ export async function getPublishedStoryBySlug(slug: string, viewerId?: number) {
     .limit(4);
   return {
     ...story[0],
-    chapters,
+    chapters: gatedChapters,
+    access: {
+      paid: isPaidBook(story[0].priceKobo),
+      entitled,
+      canReadFull: canReadFullBook(access),
+      paymentsConfigured: paymentsConfigured(),
+    },
     reviews: visibleReviews,
     rating,
     reviewCount: visibleReviews.length || story[0].reviewCount,
@@ -900,6 +948,8 @@ export async function saveWriterBook(
     authorName: string;
     authorBio?: string;
     coverUrl?: string;
+    priceKobo?: number;
+    freePreviewChapters?: number;
     chapters: Array<{ title: string; body: string }>;
   }
 ) {
@@ -914,6 +964,14 @@ export async function saveWriterBook(
       error instanceof Error ? error.message : "Invalid cover image"
     );
   }
+  const priceKobo = Math.min(
+    MAX_PRICE_KOBO,
+    Math.max(0, Math.floor(input.priceKobo ?? 0))
+  );
+  const freePreviewChapters = Math.min(
+    MAX_FREE_PREVIEW_CHAPTERS,
+    Math.max(0, Math.floor(input.freePreviewChapters ?? 1))
+  );
   const slugBase =
     input.title
       .toLowerCase()
@@ -937,6 +995,8 @@ export async function saveWriterBook(
           authorName: input.authorName,
           authorBio: input.authorBio || null,
           coverUrl,
+          priceKobo,
+          freePreviewChapters,
           status: "draft",
           adminNote: null,
         })
@@ -964,6 +1024,8 @@ export async function saveWriterBook(
       coverUrl,
       authorName: input.authorName,
       authorBio: input.authorBio || null,
+      priceKobo,
+      freePreviewChapters,
       status: "draft",
     });
     const id = Number(result[0].insertId);
@@ -2323,4 +2385,370 @@ export async function deleteAccount(userId: number) {
     }
   }
   return result;
+}
+
+/* ------------------------------------------------------------------ */
+/* Commerce (Phase 6): Paystack env-gated purchase + entitlement flow. */
+/* ------------------------------------------------------------------ */
+
+export async function hasEntitlement(
+  userId: number,
+  storyId: number
+): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const rows = await db
+    .select({ id: entitlements.id })
+    .from(entitlements)
+    .where(
+      and(eq(entitlements.userId, userId), eq(entitlements.storyId, storyId))
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export function commerceStatus() {
+  const config = paystackConfig();
+  return {
+    configured: config !== null,
+    // Public key is client-safe; secret key is never exposed.
+    publicKey: config?.publicKey ?? null,
+    currency: "NGN" as const,
+    platformFeePercent: platformFeePercent(),
+  };
+}
+
+/**
+ * Start a purchase. Price is read from the DB (never the client), the
+ * reference is generated server-side, and the order row is written before
+ * redirecting to Paystack so webhook/verify can reconcile by reference.
+ */
+export async function initializePurchase(
+  user: { id: number; email: string | null },
+  storyId: number
+) {
+  const config = paystackConfig();
+  if (!config)
+    fail(
+      "BAD_REQUEST",
+      "Payments are not enabled yet. This book cannot be bought right now."
+    );
+  const db = await getDb();
+  if (!db) return { success: false as const };
+  const story = (
+    await db
+      .select({
+        id: stories.id,
+        slug: stories.slug,
+        title: stories.title,
+        authorId: stories.authorId,
+        priceKobo: stories.priceKobo,
+      })
+      .from(stories)
+      .where(and(eq(stories.id, storyId), eq(stories.status, "published")))
+      .limit(1)
+  )[0];
+  if (!story) fail("NOT_FOUND", "Book not found");
+  if (!isPaidBook(story.priceKobo))
+    fail("BAD_REQUEST", "This book is free — no purchase needed");
+  if (story.authorId === user.id)
+    fail("BAD_REQUEST", "You already have full access to your own book");
+  if (await hasEntitlement(user.id, story.id))
+    fail("CONFLICT", "You already own this book");
+  if (!user.email)
+    fail(
+      "BAD_REQUEST",
+      "Add an email address to your account before buying — Paystack needs it for the receipt"
+    );
+  const reference = generateReference();
+  const inserted = await db.insert(orders).values({
+    userId: user.id,
+    storyId: story.id,
+    amountKobo: story.priceKobo,
+    currency: "NGN",
+    paystackReference: reference,
+    status: "pending",
+  });
+  const orderId = Number(inserted[0].insertId);
+  try {
+    const { authorizationUrl } = await initializeTransaction({
+      email: user.email,
+      amountKobo: story.priceKobo,
+      reference,
+      callbackUrl: `${config.appBaseUrl}/payment/return?reference=${encodeURIComponent(reference)}`,
+      metadata: { orderId, storyId: story.id, userId: user.id },
+    });
+    return {
+      success: true as const,
+      authorizationUrl,
+      reference,
+      orderId,
+    };
+  } catch (error) {
+    await db
+      .update(orders)
+      .set({ status: "failed" })
+      .where(eq(orders.id, orderId));
+    console.error("[Commerce] Paystack initialize failed:", error);
+    fail(
+      "BAD_REQUEST",
+      "Could not start checkout with Paystack. Please try again shortly."
+    );
+  }
+}
+
+/**
+ * Apply a verified transaction to its order. Idempotent: a paid order is a
+ * no-op, entitlement insert is unique per user+story, and amount/currency
+ * mismatch never grants (logged for manual reconciliation).
+ */
+export async function applyVerifiedPayment(verified: VerifiedTransaction) {
+  const db = await getDb();
+  if (!db) return { outcome: "unavailable" as const };
+  const order = (
+    await db
+      .select()
+      .from(orders)
+      .where(eq(orders.paystackReference, verified.reference))
+      .limit(1)
+  )[0];
+  if (!order) {
+    console.warn(
+      `[Commerce] Verified payment for unknown reference ${verified.reference}`
+    );
+    return { outcome: "unknown-reference" as const };
+  }
+  const evaluation = evaluateVerifiedPayment({
+    orderStatus: order.status as OrderStatus,
+    orderAmountKobo: order.amountKobo,
+    orderCurrency: order.currency,
+    verifiedStatus: verified.status,
+    verifiedAmountKobo: verified.amountKobo,
+    verifiedCurrency: verified.currency,
+  });
+  if (evaluation.action === "already-granted")
+    return { outcome: "already-paid" as const, orderId: order.id, storyId: order.storyId };
+  if (evaluation.action === "mismatch") {
+    console.error(
+      `[Commerce] Payment mismatch for order ${order.id} (${verified.reference}): ${evaluation.reason}. Not granting.`
+    );
+    return { outcome: "mismatch" as const, orderId: order.id, storyId: order.storyId };
+  }
+  if (evaluation.action === "failed") {
+    await db
+      .update(orders)
+      .set({ status: "failed" })
+      .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
+    return { outcome: "failed" as const, orderId: order.id, storyId: order.storyId };
+  }
+  if (evaluation.action === "pending")
+    return { outcome: "pending" as const, orderId: order.id, storyId: order.storyId };
+  // grant: guarded transition pending -> paid, then unique entitlement.
+  await db.transaction(async tx => {
+    await tx
+      .update(orders)
+      .set({ status: "paid", paidAt: new Date() })
+      .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
+    await tx
+      .insert(entitlements)
+      .values({
+        userId: order.userId,
+        storyId: order.storyId,
+        source: "purchase",
+        orderId: order.id,
+      })
+      .onDuplicateKeyUpdate({ set: { orderId: order.id } });
+  });
+  return { outcome: "paid" as const, orderId: order.id, storyId: order.storyId };
+}
+
+/** Return-page verification: ask Paystack, then apply. Caller must own the order. */
+export async function verifyPurchase(userId: number, reference: string) {
+  if (!paymentsConfigured())
+    fail("BAD_REQUEST", "Payments are not enabled yet");
+  const db = await getDb();
+  if (!db) return { outcome: "unavailable" as const };
+  const order = (
+    await db
+      .select({ id: orders.id, userId: orders.userId, status: orders.status, storyId: orders.storyId })
+      .from(orders)
+      .where(eq(orders.paystackReference, reference))
+      .limit(1)
+  )[0];
+  if (!order || order.userId !== userId)
+    fail("NOT_FOUND", "Order not found");
+  if (order.status === "paid")
+    return { outcome: "already-paid" as const, orderId: order.id, storyId: order.storyId };
+  const verified = await verifyTransaction(reference);
+  return applyVerifiedPayment(verified);
+}
+
+export async function listOwnedBooks(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({ entitlement: entitlements, story: publicStoryCols })
+    .from(entitlements)
+    .innerJoin(stories, eq(entitlements.storyId, stories.id))
+    .where(eq(entitlements.userId, userId))
+    .orderBy(desc(entitlements.createdAt));
+}
+
+/** Writer sales/earnings: paid orders across the writer's books. */
+export async function writerEarnings(authorId: number) {
+  const feePercent = platformFeePercent();
+  const db = await getDb();
+  if (!db)
+    return {
+      ...summarizeEarnings([], feePercent),
+      perBook: [] as Array<{
+        storyId: number;
+        title: string;
+        paidOrders: number;
+        grossKobo: number;
+      }>,
+      payoutNote:
+        "Payouts are arranged manually for now — earnings shown are recorded sales, not a bank balance.",
+    };
+  const rows = await db
+    .select({
+      storyId: stories.id,
+      title: stories.title,
+      amountKobo: orders.amountKobo,
+    })
+    .from(orders)
+    .innerJoin(stories, eq(orders.storyId, stories.id))
+    .where(and(eq(stories.authorId, authorId), eq(orders.status, "paid")));
+  const perBookMap = new Map<
+    number,
+    { storyId: number; title: string; paidOrders: number; grossKobo: number }
+  >();
+  for (const row of rows) {
+    const entry = perBookMap.get(row.storyId) ?? {
+      storyId: row.storyId,
+      title: row.title,
+      paidOrders: 0,
+      grossKobo: 0,
+    };
+    entry.paidOrders += 1;
+    entry.grossKobo += row.amountKobo;
+    perBookMap.set(row.storyId, entry);
+  }
+  return {
+    ...summarizeEarnings(rows, feePercent),
+    perBook: Array.from(perBookMap.values()).sort(
+      (a, b) => b.grossKobo - a.grossKobo
+    ),
+    payoutNote:
+      "Payouts are arranged manually for now — earnings shown are recorded sales, not a bank balance.",
+  };
+}
+
+export async function listAdminOrders(limit = 50) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      order: orders,
+      story: { id: stories.id, title: stories.title, slug: stories.slug },
+      buyer: { id: users.id, name: users.name, email: users.email },
+    })
+    .from(orders)
+    .innerJoin(stories, eq(orders.storyId, stories.id))
+    .innerJoin(users, eq(orders.userId, users.id))
+    .orderBy(desc(orders.createdAt))
+    .limit(Math.min(200, Math.max(1, Math.floor(limit))));
+}
+
+/** Admin support/comp copy grant or revoke, audit-logged. */
+export async function adminSetEntitlement(
+  adminId: number,
+  userId: number,
+  storyId: number,
+  grant: boolean
+) {
+  const db = await getDb();
+  if (!db) return { success: false as const };
+  const [user, story] = await Promise.all([
+    db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1),
+    db
+      .select({ id: stories.id })
+      .from(stories)
+      .where(eq(stories.id, storyId))
+      .limit(1),
+  ]);
+  if (!user[0]) fail("NOT_FOUND", "User not found");
+  if (!story[0]) fail("NOT_FOUND", "Book not found");
+  if (grant) {
+    await db
+      .insert(entitlements)
+      .values({ userId, storyId, source: "admin", orderId: null })
+      .onDuplicateKeyUpdate({ set: { source: "admin" } });
+  } else {
+    await db
+      .delete(entitlements)
+      .where(
+        and(eq(entitlements.userId, userId), eq(entitlements.storyId, storyId))
+      );
+  }
+  await writeAuditLog(
+    adminId,
+    grant ? "entitlement.grant" : "entitlement.revoke",
+    "book",
+    storyId,
+    `userId=${userId}`
+  );
+  return { success: true as const, granted: grant };
+}
+
+/**
+ * Full-book download payload. Caller must be signed in; access is free
+ * book / author / admin / entitled. Returns plain text (labelled as such
+ * by the route) — not an EPUB.
+ */
+export async function getBookDownload(
+  slug: string,
+  viewer: { id: number; role: string }
+) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const story = (
+    await db
+      .select(publicStoryCols)
+      .from(stories)
+      .where(and(eq(stories.slug, slug), eq(stories.status, "published")))
+      .limit(1)
+  )[0];
+  if (!story) return undefined;
+  const entitled = await hasEntitlement(viewer.id, story.id);
+  const access = {
+    priceKobo: story.priceKobo,
+    freePreviewChapters: story.freePreviewChapters,
+    isAuthor: story.authorId === viewer.id,
+    isAdmin: viewer.role === "admin",
+    entitled,
+  };
+  if (!canReadFullBook(access))
+    fail("FORBIDDEN", "Buy this book to download the full text");
+  const chapters = await db
+    .select(chapterCols)
+    .from(storyChapters)
+    .where(eq(storyChapters.storyId, story.id))
+    .orderBy(storyChapters.chapterNumber);
+  const lines = [
+    story.title,
+    `by ${story.authorName}`,
+    "",
+    "Downloaded from Blossom Books (plain-text edition).",
+    "",
+    ...chapters.flatMap(chapter => [
+      `Chapter ${chapter.chapterNumber}: ${chapter.title}`,
+      "",
+      chapter.body,
+      "",
+      "---",
+      "",
+    ]),
+  ];
+  return { story, text: lines.join("\n") };
 }

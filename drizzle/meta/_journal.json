@@ -71,6 +71,13 @@
       "when": 1798042326687,
       "tag": "0009_phase2_safety_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1798043689500,
+      "tag": "0010_phase6_commerce",
+      "breakpoints": true
     }
   ]
 }

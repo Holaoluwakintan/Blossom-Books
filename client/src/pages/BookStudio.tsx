@@ -13,6 +13,11 @@ import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import {
+  formatNaira,
+  koboToNairaInput,
+  nairaToKobo,
+} from "@shared/commerce";
 
 type Chapter = { title: string; body: string };
 
@@ -30,6 +35,14 @@ export default function BookStudio() {
   const [authorName, setAuthorName] = useState(user?.name ?? "");
   const [authorBio, setAuthorBio] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
+  const [priceNaira, setPriceNaira] = useState("0");
+  const [freePreviewChapters, setFreePreviewChapters] = useState(1);
+  const earningsQuery = trpc.commerce.writerEarnings.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+  const commerceQuery = trpc.commerce.status.useQuery(undefined, {
+    staleTime: 60_000,
+  });
   const [chapters, setChapters] = useState<Chapter[]>([
     { title: "Chapter One", body: "" },
   ]);
@@ -82,6 +95,8 @@ export default function BookStudio() {
       setAuthorName(book.authorName);
       setAuthorBio(book.authorBio ?? "");
       setCoverUrl(book.coverUrl ?? "");
+      setPriceNaira(koboToNairaInput(book.priceKobo));
+      setFreePreviewChapters(book.freePreviewChapters ?? 1);
       setSelectedStatus(book.status);
       setSelectedNote(book.adminNote);
       setChapters(
@@ -108,11 +123,20 @@ export default function BookStudio() {
     setCategory("Christian Fiction");
     setAuthorBio("");
     setCoverUrl("");
+    setPriceNaira("0");
+    setFreePreviewChapters(1);
     setSelectedStatus(undefined);
     setSelectedNote(undefined);
     setChapters([{ title: "Chapter One", body: "" }]);
   };
-  const saveDraft = () =>
+  const saveDraft = () => {
+    const priceKobo = nairaToKobo(priceNaira);
+    if (priceKobo === null) {
+      toast.error(
+        "Price must be 0 (free) or a naira amount like 1500 or 1500.50"
+      );
+      return;
+    }
     save.mutate({
       id: bookId,
       title,
@@ -122,8 +146,11 @@ export default function BookStudio() {
       authorName,
       authorBio,
       coverUrl: coverUrl || undefined,
+      priceKobo,
+      freePreviewChapters,
       chapters,
     });
+  };
   const submitForReview = () => {
     if (!bookId) {
       toast.error("Save the draft before submitting it");
@@ -313,6 +340,58 @@ export default function BookStudio() {
               />
             </div>
             <div className="rounded-2xl border bg-card p-5 space-y-4">
+              <h2 className="text-xl font-serif">Price</h2>
+              <p className="text-sm text-muted-foreground">
+                Set 0 to keep the book free for everyone. A paid book keeps
+                the first preview chapters open and locks the rest until a
+                reader buys it.
+                {commerceQuery.data && !commerceQuery.data.configured
+                  ? " Payments are not enabled yet, so a priced book cannot be bought until Paystack keys are configured — readers will see the preview and an honest notice."
+                  : ""}
+              </p>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="text-sm">
+                  <span className="block text-muted-foreground">
+                    Price in naira (₦, 0 = free)
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-lg border bg-background p-3"
+                    value={priceNaira}
+                    onChange={e => setPriceNaira(e.target.value)}
+                    inputMode="decimal"
+                    aria-label="Price in naira, 0 for free"
+                    placeholder="0"
+                  />
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {nairaToKobo(priceNaira) === null
+                      ? "Enter 0 or an amount like 1500"
+                      : `Readers will see: ${formatNaira(nairaToKobo(priceNaira) ?? 0)}`}
+                  </span>
+                </label>
+                <label className="text-sm">
+                  <span className="block text-muted-foreground">
+                    Free preview chapters
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-lg border bg-background p-3"
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={freePreviewChapters}
+                    onChange={e =>
+                      setFreePreviewChapters(
+                        Math.min(
+                          20,
+                          Math.max(0, Math.floor(Number(e.target.value) || 0))
+                        )
+                      )
+                    }
+                    aria-label="Free preview chapters"
+                  />
+                </label>
+              </div>
+            </div>
+            <div className="rounded-2xl border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-serif">Chapters</h2>
                 <button
@@ -408,6 +487,43 @@ export default function BookStudio() {
                   </p>
                 )}
               </div>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                Sales &amp; earnings
+              </p>
+              {earningsQuery.data ? (
+                <div className="mt-3 space-y-2 text-sm">
+                  <p>
+                    <strong>{earningsQuery.data.paidOrders}</strong> paid{" "}
+                    {earningsQuery.data.paidOrders === 1 ? "order" : "orders"}{" "}
+                    · gross {formatNaira(earningsQuery.data.grossKobo)}
+                  </p>
+                  <p>
+                    Platform fee ({earningsQuery.data.feePercent}%):{" "}
+                    {formatNaira(earningsQuery.data.platformFeeKobo)}
+                  </p>
+                  <p>
+                    Your share:{" "}
+                    <strong>
+                      {formatNaira(earningsQuery.data.writerShareKobo)}
+                    </strong>
+                  </p>
+                  {earningsQuery.data.perBook.map(row => (
+                    <p key={row.storyId} className="text-muted-foreground">
+                      {row.title}: {row.paidOrders} sold ·{" "}
+                      {formatNaira(row.grossKobo)}
+                    </p>
+                  ))}
+                  <p className="text-xs text-muted-foreground">
+                    {earningsQuery.data.payoutNote}
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Loading sales…
+                </p>
+              )}
             </div>
             <div className="rounded-2xl bg-slate-950 p-5 text-slate-100">
               <p className="text-xs uppercase tracking-[0.18em] text-amber-300">

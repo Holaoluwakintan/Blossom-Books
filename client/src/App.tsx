@@ -41,6 +41,9 @@ const AdminModeration = lazyPage(() => import("./pages/AdminModeration"));
 const DeleteAccountPage = lazyPage(() => import("./pages/DeleteAccountPage"));
 const PrivacyPage = lazyPage(() => import("./pages/LegalPages"), "PrivacyPage");
 const TermsPage = lazyPage(() => import("./pages/LegalPages"), "TermsPage");
+const PaymentReturnPage = lazyPage(
+  () => import("./pages/PaymentReturn")
+);
 const CopyrightPage = lazyPage(
   () => import("./pages/LegalPages"),
   "CopyrightPage"
@@ -76,6 +79,7 @@ function Router() {
         <Route path="/notifications" component={Notifications} />
         <Route path="/authors/:slug" component={AuthorPage} />
         <Route path="/journal/:slug" component={JournalPage} />
+        <Route path="/payment/return" component={PaymentReturnPage} />
         <Route path="/book/:id" component={BookDetail} />
         <Route path="/read/:id" component={Reader} />
         <Route component={NotFoundPage} />

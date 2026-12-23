@@ -34,6 +34,8 @@ export const ENV = {
    * analytics in the CSP. Pair with the client's VITE_ANALYTICS_* build vars.
    */
   analyticsOrigin: process.env.ANALYTICS_ORIGIN ?? "",
+  /** Public base URL for payment callbacks (Paystack return URL). */
+  appBaseUrl: process.env.APP_BASE_URL ?? "http://localhost:3000",
 };
 
 export const MIN_JWT_SECRET_LENGTH = 32;

@@ -5,6 +5,7 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
+import { registerCommerceRoutes } from "../commerceRoutes";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -39,6 +40,9 @@ async function startServer() {
   // (TRUST_PROXY env, default 0 = trust nothing).
   app.set("trust proxy", ENV.trustProxyHops);
   app.use(securityHeaders);
+  // Paystack webhook (raw body for signature check) + book download must be
+  // registered before the JSON body parsers below.
+  registerCommerceRoutes(app);
   // Per-route body limits: 1mb JSON by default. Only the cover upload
   // (<=5MB image, ~6.7MB base64) gets 7mb, and book saving (up to
   // 100 chapters x 30k chars) gets 4mb.

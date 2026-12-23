@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Check, Loader2, Shield, X } from "lucide-react";
+import { formatNaira } from "@shared/commerce";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 
@@ -19,6 +21,18 @@ export default function AdminModeration() {
     },
   });
   const reportsQuery = trpc.admin.reports.useQuery({ status: "open" });
+  const ordersQuery = trpc.admin.orders.useQuery({ limit: 50 });
+  const [grantUserId, setGrantUserId] = useState("");
+  const [grantStoryId, setGrantStoryId] = useState("");
+  const setEntitlement = trpc.admin.setEntitlement.useMutation({
+    onSuccess: result => {
+      toast.success(
+        result.granted ? "Book access granted" : "Book access revoked"
+      );
+      void ordersQuery.refetch();
+    },
+    onError: error => toast.error(error.message),
+  });
   const actionReport = trpc.admin.actionReport.useMutation({
     onSuccess: (_, input) => {
       void utils.admin.reports.invalidate();
@@ -205,6 +219,84 @@ export default function AdminModeration() {
               </div>
             </article>
           ))}
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-2xl font-serif">Orders</h2>
+          {!ordersQuery.data?.length && (
+            <p className="rounded-xl border p-6 text-muted-foreground">
+              No orders yet. Orders appear here once payments are enabled
+              and a reader starts checkout.
+            </p>
+          )}
+          {ordersQuery.data?.map(row => (
+            <article
+              className="rounded-xl border bg-card p-5"
+              key={row.order.id}
+            >
+              <p className="text-sm">
+                <strong>{row.story.title}</strong> ·{" "}
+                {formatNaira(row.order.amountKobo)} ·{" "}
+                <span className="capitalize">{row.order.status}</span>
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Buyer: {row.buyer.name ?? "Reader"} ({row.buyer.email ?? "no email"})
+                · {new Date(row.order.createdAt).toLocaleString()} ·
+                Reference: {row.order.paystackReference}
+              </p>
+            </article>
+          ))}
+          <div className="rounded-xl border bg-card p-5 space-y-3">
+            <h3 className="font-serif text-lg">Grant or revoke book access</h3>
+            <p className="text-sm text-muted-foreground">
+              For support and complimentary copies. Every change is written
+              to the moderation audit log.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                className="rounded-lg border bg-background p-2"
+                value={grantUserId}
+                onChange={e => setGrantUserId(e.target.value)}
+                inputMode="numeric"
+                aria-label="User ID"
+                placeholder="User ID"
+              />
+              <input
+                className="rounded-lg border bg-background p-2"
+                value={grantStoryId}
+                onChange={e => setGrantStoryId(e.target.value)}
+                inputMode="numeric"
+                aria-label="Book ID"
+                placeholder="Book ID"
+              />
+              <button
+                className="button button-primary"
+                disabled={setEntitlement.isPending}
+                onClick={() =>
+                  setEntitlement.mutate({
+                    userId: Number(grantUserId),
+                    storyId: Number(grantStoryId),
+                    grant: true,
+                  })
+                }
+              >
+                Grant access
+              </button>
+              <button
+                className="button button-outline"
+                disabled={setEntitlement.isPending}
+                onClick={() =>
+                  setEntitlement.mutate({
+                    userId: Number(grantUserId),
+                    storyId: Number(grantStoryId),
+                    grant: false,
+                  })
+                }
+              >
+                Revoke access
+              </button>
+            </div>
+          </div>
         </section>
       </div>
     </main>

@@ -13,6 +13,7 @@ import {
   Feather,
   Home as HomeIcon,
   Library as LibraryIcon,
+  Lock,
   Menu,
   MoreHorizontal,
   PenLine,
@@ -38,6 +39,7 @@ import {
   splitParagraphs,
   type StorySort,
 } from "@shared/product";
+import { formatNaira, isPaidBook } from "@shared/commerce";
 
 const fallbackCover =
   "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=85";
@@ -57,6 +59,7 @@ type Book = {
   accent: string;
   progress?: number;
   featured?: boolean;
+  priceKobo?: number;
 };
 
 function mapStoryToBook(story: {
@@ -72,6 +75,7 @@ function mapStoryToBook(story: {
   estimatedMinutes: number;
   coverUrl?: string | null;
   chapters?: Array<unknown>;
+  priceKobo?: number;
 }): Book {
   return {
     id: story.slug,
@@ -85,6 +89,7 @@ function mapStoryToBook(story: {
     minutes: story.estimatedMinutes,
     chapters: story.chapters?.length ?? 1,
     image: story.coverUrl ?? fallbackCover,
+    priceKobo: story.priceKobo ?? 0,
     accent: "#d87558",
   };
 }
@@ -278,6 +283,8 @@ function BookCard({
           <Rating book={book} />
           <span className="dot">·</span>
           <span>{book.minutes} min</span>
+          <span className="dot">·</span>
+          <span>{formatNaira(book.priceKobo)}</span>
         </div>
       </div>
     </article>
@@ -846,6 +853,9 @@ export function Library() {
   const progressQuery = trpc.reader.progressList.useQuery(undefined, {
     enabled: isAuthenticated,
   });
+  const ownedQuery = trpc.commerce.myBooks.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
   const toggleSave = trpc.reader.toggleSave.useMutation({
     onSuccess: result => {
       void savedQuery.refetch();
@@ -951,6 +961,23 @@ export function Library() {
             </Link>
           </div>
         )}
+        {(ownedQuery.data?.length ?? 0) > 0 && (
+          <>
+            <SectionHeading eyebrow="Owned" title="Books you own" />
+            <div className="book-grid">
+              {ownedQuery.data!.map(row => (
+                <BookCard
+                  key={row.story.id}
+                  book={mapStoryToBook(row.story)}
+                  saved={savedBooks.some(
+                    savedBook => savedBook.id === row.story.slug
+                  )}
+                  onSave={() => undefined}
+                />
+              ))}
+            </div>
+          </>
+        )}
         <SectionHeading eyebrow="Saved for later" title="Your saved stories" />
         {savedBooks.length ? (
           <div className="book-grid">
@@ -1007,6 +1034,19 @@ export function BookDetail() {
           ? `You are now following ${databaseStory.data?.author.name ?? "this author"}`
           : `Unfollowed ${databaseStory.data?.author.name ?? "this author"}`
       );
+    },
+    onError: error => toast(error.message),
+  });
+  const commerceQuery = trpc.commerce.status.useQuery(undefined, {
+    staleTime: 60_000,
+  });
+  const buyMutation = trpc.commerce.initialize.useMutation({
+    onSuccess: result => {
+      if (result.success && result.authorizationUrl) {
+        window.location.href = result.authorizationUrl;
+      } else {
+        toast("Checkout is unavailable right now. Please try again shortly.");
+      }
     },
     onError: error => toast(error.message),
   });
@@ -1096,13 +1136,61 @@ export function BookDetail() {
                   )}
                 </div>
                 <p className="detail-description">{book.description}</p>
+                <p className="detail-price">
+                  <strong>{formatNaira(book.priceKobo)}</strong>
+                  {isPaidBook(book.priceKobo) &&
+                  !databaseStory.data?.access.canReadFull
+                    ? ` · first ${databaseStory.data?.freePreviewChapters ?? 1} chapter(s) free to preview`
+                    : ""}
+                  {databaseStory.data?.access.entitled
+                    ? " · You own this book"
+                    : ""}
+                </p>
                 <div className="detail-actions">
                   <Link
                     href={`/read/${book.id}`}
                     className="button button-primary"
                   >
-                    <BookOpen size={17} /> Read now
+                    <BookOpen size={17} />{" "}
+                    {isPaidBook(book.priceKobo) &&
+                    !databaseStory.data?.access.canReadFull
+                      ? "Read free preview"
+                      : "Read now"}
                   </Link>
+                  {isPaidBook(book.priceKobo) &&
+                  !databaseStory.data?.access.canReadFull ? (
+                    commerceQuery.data?.configured ? (
+                      <button
+                        className="button button-outline"
+                        disabled={buyMutation.isPending}
+                        onClick={() => {
+                          if (!isAuthenticated) return startLogin();
+                          if (databaseStory.data)
+                            buyMutation.mutate({
+                              storyId: databaseStory.data.id,
+                            });
+                        }}
+                      >
+                        <Lock size={16} />{" "}
+                        {buyMutation.isPending
+                          ? "Opening checkout…"
+                          : `Buy for ${formatNaira(book.priceKobo)}`}
+                      </button>
+                    ) : (
+                      <span className="button button-outline" aria-disabled="true">
+                        <Lock size={16} /> Payments are not enabled yet
+                      </span>
+                    )
+                  ) : null}
+                  {databaseStory.data?.access.canReadFull &&
+                  isAuthenticated ? (
+                    <a
+                      className="button button-outline"
+                      href={`/api/download/${book.id}`}
+                    >
+                      Download (plain text)
+                    </a>
+                  ) : null}
                   <button
                     className={`button button-outline ${saved ? "button-saved" : ""}`}
                     disabled={toggleSave.isPending}
@@ -1165,6 +1253,28 @@ export function BookDetail() {
               {databaseStory.data?.subtitle && (
                 <p>{databaseStory.data.subtitle}</p>
               )}
+            </div>
+            <div className="detail-section">
+              <h2>Chapters</h2>
+              <ol className="chapter-list">
+                {databaseStory.data?.chapters.map((chapter, index) => (
+                  <li key={chapter.id}>
+                    {chapter.locked ? (
+                      <span>
+                        <Lock size={14} /> Chapter {index + 1}: {chapter.title}{" "}
+                        — locked
+                        {commerceQuery.data?.configured
+                          ? ", buy the book to read it"
+                          : " (payments are not enabled yet)"}
+                      </span>
+                    ) : (
+                      <Link href={`/read/${book.id}`}>
+                        Chapter {index + 1}: {chapter.title}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </div>
             <div className="detail-section review-section">
               <div className="review-heading">
@@ -1502,7 +1612,9 @@ export function Reader() {
                 >
                   <span>Chapter {index + 1}</span>
                   <strong>{entry.title}</strong>
-                  <small>{estimateReadMinutes(entry.body)} min</small>
+                  <small>
+                    {entry.locked ? "Locked" : `${estimateReadMinutes(entry.body ?? "")} min`}
+                  </small>
                 </button>
               </li>
             ))}
@@ -1520,19 +1632,40 @@ export function Reader() {
         <div className="reader-chapter-kicker">
           <span>Chapter {chapter + 1}</span>
           <span>•</span>
-          <span>{estimateReadMinutes(current.body)} min read</span>
+          <span>
+            {current.locked
+              ? "Locked chapter"
+              : `${estimateReadMinutes(current.body ?? "")} min read`}
+          </span>
         </div>
         <h1>{current.title}</h1>
         <div className="chapter-rule">
           <span>✦</span>
         </div>
-        <div className="reader-prose">
-          {splitParagraphs(current.body).map((paragraph, index) => (
-            <p key={index} className={index === 0 ? "drop-cap" : undefined}>
-              {paragraph}
+        {current.locked ? (
+          <div className="empty-state" role="note">
+            <Lock size={28} />
+            <h2>This chapter is locked</h2>
+            <p>
+              {databaseStory.data?.access.paymentsConfigured
+                ? `Buy ${book.title} for ${formatNaira(book.priceKobo)} to read the full book.`
+                : "Payments are not enabled yet, so this book cannot be bought right now. The free preview chapters remain open."}
             </p>
-          ))}
-        </div>
+            <Link href={`/book/${book.id}`} className="button button-primary">
+              {databaseStory.data?.access.paymentsConfigured
+                ? "Buy this book"
+                : "Back to book page"}
+            </Link>
+          </div>
+        ) : (
+          <div className="reader-prose">
+            {splitParagraphs(current.body ?? "").map((paragraph, index) => (
+            <p key={index} className={index === 0 ? "drop-cap" : undefined}>
+                {paragraph}
+              </p>
+            ))}
+          </div>
+        )}
         <div className="reader-next">
           <button
             className="reader-nav-button"

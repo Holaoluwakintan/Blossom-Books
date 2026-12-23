@@ -53,6 +53,11 @@ export const stories = mysqlTable(
       .default("draft")
       .notNull(),
     adminNote: text("adminNote"),
+    // Commerce: 0 = free book. Price is stored in kobo (100 kobo = ₦1) and
+    // is only ever read server-side at checkout; clients never set amounts.
+    priceKobo: int("priceKobo").default(0).notNull(),
+    // Chapters readable by everyone on a paid book before purchase.
+    freePreviewChapters: int("freePreviewChapters").default(1).notNull(),
     rating: varchar("rating", { length: 8 }).default("0"),
     reviewCount: int("reviewCount").default(0).notNull(),
     estimatedMinutes: int("estimatedMinutes").default(5).notNull(),
@@ -423,3 +428,78 @@ export const moderationAuditLog = mysqlTable(
     ),
   })
 );
+
+/**
+ * A purchase attempt. Created server-side with the amount copied from the
+ * story's priceKobo at checkout time. paystackReference is unique, which is
+ * what makes webhook/verify handling idempotent: the same reference can
+ * only ever transition one order to paid and grant one entitlement.
+ */
+export const orders = mysqlTable(
+  "orders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    storyId: int("storyId")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    amountKobo: int("amountKobo").notNull(),
+    currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
+    paystackReference: varchar("paystackReference", { length: 100 })
+      .notNull()
+      .unique(),
+    status: mysqlEnum("status", ["pending", "paid", "failed", "refunded"])
+      .default("pending")
+      .notNull(),
+    paidAt: timestamp("paidAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    userCreated: index("orders_user_created_idx").on(
+      table.userId,
+      table.createdAt
+    ),
+    storyStatus: index("orders_story_status_idx").on(
+      table.storyId,
+      table.status
+    ),
+    statusCreated: index("orders_status_created_idx").on(
+      table.status,
+      table.createdAt
+    ),
+  })
+);
+
+/** Right to read a paid book in full. Unique per user+story. */
+export const entitlements = mysqlTable(
+  "entitlements",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    storyId: int("storyId")
+      .notNull()
+      .references(() => stories.id, { onDelete: "cascade" }),
+    source: mysqlEnum("source", ["purchase", "admin", "seed"])
+      .default("purchase")
+      .notNull(),
+    orderId: int("orderId").references(() => orders.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => ({
+    userStory: uniqueIndex("entitlements_user_story_idx").on(
+      table.userId,
+      table.storyId
+    ),
+    story: index("entitlements_story_idx").on(table.storyId),
+  })
+);
+
+export type Order = typeof orders.$inferSelect;
+export type Entitlement = typeof entitlements.$inferSelect;
