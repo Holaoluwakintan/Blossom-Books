@@ -1,38 +1,1115 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, Bell, Bookmark, Check, Compass, Feather, Heart, MoreHorizontal, PenLine, Search, Send, Share2, Sparkles, UserPlus, Users, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  Bookmark,
+  Check,
+  Compass,
+  Feather,
+  Heart,
+  MoreHorizontal,
+  PenLine,
+  Search,
+  Send,
+  Share2,
+  Sparkles,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
-type Profile = { id: number; name: string; role: string; followers: number; following: boolean; latestJournal?: string };
-type FeedItem = { id: number; kind: "journal" | "announcement" | "book"; slug?: string; title: string; excerpt: string; category: string; publishedAt: string | Date; author: { id: number; name: string; role: string; initials: string } };
-const fallbackCover = "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=85";
+type Profile = {
+  id: number;
+  name: string;
+  role: string;
+  followers: number;
+  following: boolean;
+  latestJournal?: string;
+};
+type FeedItem = {
+  id: number;
+  kind: "journal" | "announcement" | "book";
+  slug?: string;
+  title: string;
+  excerpt: string;
+  category: string;
+  publishedAt: string | Date;
+  author: { id: number; name: string; role: string; initials: string };
+};
+const fallbackCover =
+  "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=900&q=85";
 
-function formatTime(value: string | Date) { const date = new Date(value); if (Number.isNaN(date.getTime())) return "Recently"; return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
-function setSocialMeta(title: string, description: string) { const url = window.location.href; document.title = `${title} · Blossom Stories`; const values: Array<[string, string, string]> = [["name", "description", description], ["property", "og:title", title], ["property", "og:description", description], ["property", "og:url", url], ["property", "og:site_name", "Blossom Stories"], ["name", "twitter:card", "summary"], ["name", "twitter:title", title], ["name", "twitter:description", description]]; values.forEach(([attribute, key, content]) => { let node = document.head.querySelector(`meta[${attribute}="${key}"]`) as HTMLMetaElement | null; if (!node) { node = document.createElement("meta"); node.setAttribute(attribute, key); document.head.appendChild(node); } node.content = content; }); return () => { document.title = "Blossom Stories — Find your next favorite"; }; }
-async function sharePublicPage(title: string, text: string) { const url = window.location.href; if (navigator.share) { try { await navigator.share({ title, text, url }); return; } catch { return; } } await navigator.clipboard?.writeText(url); toast("Share link copied", { icon: <Share2 size={14} /> }); }
-function initials(name: string) { return name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase(); }
-function CommunityHeader() { const { user, isAuthenticated } = useAuth(); return <header className="app-header"><div className="header-inner"><Link href="/" className="brand-lockup"><span className="brand-mark"><span /></span><span className="brand-name">Blossom <em>Stories</em></span></Link><nav className="desktop-nav"><Link href="/">Home</Link><Link href="/discover">Discover</Link><Link href="/community" className="community-nav-active">Community</Link><Link href="/create" className="nav-create"><PenLine size={15} /> Write</Link></nav><div className="header-actions"><Link href="/notifications" className="notification-button" aria-label="Notifications"><Bell size={17} /><span /></Link><div className="header-search"><Search size={16} /><input placeholder="Search Blossom" /></div>{isAuthenticated ? <span className="avatar-button">{(user?.name ?? "M").slice(0, 1).toUpperCase()}</span> : <button className="text-button sign-in" onClick={() => startLogin()}>Sign in</button>}</div></div></header>; }
-function BottomNav() { return <nav className="bottom-nav"><Link href="/">⌂<span>Home</span></Link><Link href="/discover">⌕<span>Discover</span></Link><Link href="/create" className="bottom-create"><span><PenLine size={20} /></span><small>Write</small></Link><Link href="/community" className="community-nav-active">◌<span>Community</span></Link><Link href="/profile">♙<span>Profile</span></Link></nav>; }
-function Shell({ children }: { children: React.ReactNode }) { return <div className="app-shell community-shell"><CommunityHeader />{children}<BottomNav /></div>; }
-function Avatar({ name, large = false }: { name: string; large?: boolean }) { return <span className={`community-avatar ${large ? "community-avatar-large" : ""}`} style={{ background: "#dce6df", color: "#557461" }}>{initials(name)}</span>; }
-function FollowButton({ profile, onChanged }: { profile: Profile; onChanged: () => void }) { const { isAuthenticated } = useAuth(); const follow = trpc.community.toggleFollow.useMutation({ onSuccess: () => { onChanged(); toast(profile.following ? `Unfollowed ${profile.name}` : `You are now following ${profile.name}`, { icon: profile.following ? <UserPlus size={14} /> : <Check size={14} /> }); }, onError: (error) => toast(error.message || "Sign in to follow writers") }); return <button className={`follow-button ${profile.following ? "following" : ""}`} disabled={follow.isPending} onClick={() => { if (!isAuthenticated) return startLogin(); follow.mutate({ writerId: profile.id }); }}>{profile.following ? <><Check size={14} /> Following</> : <><UserPlus size={14} /> Follow</>}</button>; }
-function FeedCard({ item, onReport }: { item: FeedItem; onReport: (id: number) => void }) { const href = item.kind === "journal" ? `/journal/${item.slug}` : item.kind === "book" ? `/book/${item.slug}` : "/community"; const label = item.kind === "journal" ? "New journal" : item.kind === "book" ? "New story" : "Writer announcement"; return <article className="feed-card"><div className="feed-card-header"><Avatar name={item.author.name} /><div><Link href={`/authors/${item.author.id}`} className="feed-author">{item.author.name}</Link><p>{item.author.role} · {formatTime(item.publishedAt)}</p></div><button className="feed-more" aria-label="Report this content" onClick={() => onReport(item.id)}><MoreHorizontal size={17} /></button></div><div className="feed-type"><Feather size={14} /> {label}</div><Link href={href}><h2>{item.title}</h2><p className="feed-excerpt">{item.excerpt}</p></Link><div className="feed-card-footer"><span>{item.category}</span><span className="feed-actions"><button onClick={() => toast("Saved to your reading life", { icon: <Bookmark size={14} /> })}><Bookmark size={15} /> Save</button><button onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${href}`); toast("Share link copied", { icon: <Share2 size={14} /> }); }}><Share2 size={15} /> Share</button></span></div></article>; }
+function formatTime(value: string | Date) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Recently";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+function setSocialMeta(title: string, description: string) {
+  const url = window.location.href;
+  document.title = `${title} · Blossom Stories`;
+  const values: Array<[string, string, string]> = [
+    ["name", "description", description],
+    ["property", "og:title", title],
+    ["property", "og:description", description],
+    ["property", "og:url", url],
+    ["property", "og:site_name", "Blossom Stories"],
+    ["name", "twitter:card", "summary"],
+    ["name", "twitter:title", title],
+    ["name", "twitter:description", description],
+  ];
+  values.forEach(([attribute, key, content]) => {
+    let node = document.head.querySelector(
+      `meta[${attribute}="${key}"]`
+    ) as HTMLMetaElement | null;
+    if (!node) {
+      node = document.createElement("meta");
+      node.setAttribute(attribute, key);
+      document.head.appendChild(node);
+    }
+    node.content = content;
+  });
+  return () => {
+    document.title = "Blossom Stories — Find your next favorite";
+  };
+}
+async function sharePublicPage(title: string, text: string) {
+  const url = window.location.href;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch {
+      return;
+    }
+  }
+  await navigator.clipboard?.writeText(url);
+  toast("Share link copied", { icon: <Share2 size={14} /> });
+}
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map(part => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+function CommunityHeader() {
+  const { user, isAuthenticated } = useAuth();
+  return (
+    <header className="app-header">
+      <div className="header-inner">
+        <Link href="/" className="brand-lockup">
+          <span className="brand-mark">
+            <span />
+          </span>
+          <span className="brand-name">
+            Blossom <em>Stories</em>
+          </span>
+        </Link>
+        <nav className="desktop-nav">
+          <Link href="/">Home</Link>
+          <Link href="/discover">Discover</Link>
+          <Link href="/community" className="community-nav-active">
+            Community
+          </Link>
+          <Link href="/create" className="nav-create">
+            <PenLine size={15} /> Write
+          </Link>
+        </nav>
+        <div className="header-actions">
+          <Link
+            href="/notifications"
+            className="notification-button"
+            aria-label="Notifications"
+          >
+            <Bell size={17} />
+            <span />
+          </Link>
+          <div className="header-search">
+            <Search size={16} />
+            <input placeholder="Search Blossom" />
+          </div>
+          {isAuthenticated ? (
+            <span className="avatar-button">
+              {(user?.name ?? "M").slice(0, 1).toUpperCase()}
+            </span>
+          ) : (
+            <button
+              className="text-button sign-in"
+              onClick={() => startLogin()}
+            >
+              Sign in
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+function BottomNav() {
+  return (
+    <nav className="bottom-nav">
+      <Link href="/">
+        ⌂<span>Home</span>
+      </Link>
+      <Link href="/discover">
+        ⌕<span>Discover</span>
+      </Link>
+      <Link href="/create" className="bottom-create">
+        <span>
+          <PenLine size={20} />
+        </span>
+        <small>Write</small>
+      </Link>
+      <Link href="/community" className="community-nav-active">
+        ◌<span>Community</span>
+      </Link>
+      <Link href="/profile">
+        ♙<span>Profile</span>
+      </Link>
+    </nav>
+  );
+}
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="app-shell community-shell">
+      <CommunityHeader />
+      {children}
+      <BottomNav />
+    </div>
+  );
+}
+function Avatar({ name, large = false }: { name: string; large?: boolean }) {
+  return (
+    <span
+      className={`community-avatar ${large ? "community-avatar-large" : ""}`}
+      style={{ background: "#dce6df", color: "#557461" }}
+    >
+      {initials(name)}
+    </span>
+  );
+}
+function FollowButton({
+  profile,
+  onChanged,
+}: {
+  profile: Profile;
+  onChanged: () => void;
+}) {
+  const { isAuthenticated } = useAuth();
+  const follow = trpc.community.toggleFollow.useMutation({
+    onSuccess: () => {
+      onChanged();
+      toast(
+        profile.following
+          ? `Unfollowed ${profile.name}`
+          : `You are now following ${profile.name}`,
+        {
+          icon: profile.following ? (
+            <UserPlus size={14} />
+          ) : (
+            <Check size={14} />
+          ),
+        }
+      );
+    },
+    onError: error => toast(error.message || "Sign in to follow writers"),
+  });
+  return (
+    <button
+      className={`follow-button ${profile.following ? "following" : ""}`}
+      disabled={follow.isPending}
+      onClick={() => {
+        if (!isAuthenticated) return startLogin();
+        follow.mutate({ writerId: profile.id });
+      }}
+    >
+      {profile.following ? (
+        <>
+          <Check size={14} /> Following
+        </>
+      ) : (
+        <>
+          <UserPlus size={14} /> Follow
+        </>
+      )}
+    </button>
+  );
+}
+function FeedCard({
+  item,
+  onReport,
+}: {
+  item: FeedItem;
+  onReport: (id: number) => void;
+}) {
+  const href =
+    item.kind === "journal"
+      ? `/journal/${item.slug}`
+      : item.kind === "book"
+        ? `/book/${item.slug}`
+        : "/community";
+  const label =
+    item.kind === "journal"
+      ? "New journal"
+      : item.kind === "book"
+        ? "New story"
+        : "Writer announcement";
+  return (
+    <article className="feed-card">
+      <div className="feed-card-header">
+        <Avatar name={item.author.name} />
+        <div>
+          <Link href={`/authors/${item.author.id}`} className="feed-author">
+            {item.author.name}
+          </Link>
+          <p>
+            {item.author.role} · {formatTime(item.publishedAt)}
+          </p>
+        </div>
+        <button
+          className="feed-more"
+          aria-label="Report this content"
+          onClick={() => onReport(item.id)}
+        >
+          <MoreHorizontal size={17} />
+        </button>
+      </div>
+      <div className="feed-type">
+        <Feather size={14} /> {label}
+      </div>
+      <Link href={href}>
+        <h2>{item.title}</h2>
+        <p className="feed-excerpt">{item.excerpt}</p>
+      </Link>
+      <div className="feed-card-footer">
+        <span>{item.category}</span>
+        <span className="feed-actions">
+          <button
+            onClick={() =>
+              toast("Saved to your reading life", {
+                icon: <Bookmark size={14} />,
+              })
+            }
+          >
+            <Bookmark size={15} /> Save
+          </button>
+          <button
+            onClick={() => {
+              void navigator.clipboard?.writeText(
+                `${window.location.origin}${href}`
+              );
+              toast("Share link copied", { icon: <Share2 size={14} /> });
+            }}
+          >
+            <Share2 size={15} /> Share
+          </button>
+        </span>
+      </div>
+    </article>
+  );
+}
 
 export default function Community() {
-  const { isAuthenticated } = useAuth(); const [tab, setTab] = useState<"following" | "discover">("discover"); const [composerOpen, setComposerOpen] = useState(false); const [composerType, setComposerType] = useState<"journal" | "announcement">("journal"); const [title, setTitle] = useState(""); const [excerpt, setExcerpt] = useState(""); const [draft, setDraft] = useState(""); const [reportId, setReportId] = useState<number | null>(null); const [reportOpen, setReportOpen] = useState(false);
-  const feedQuery = trpc.community.feed.useQuery({ mode: tab }); const profilesQuery = trpc.community.profiles.useQuery(); const utils = trpc.useUtils(); const journalMutation = trpc.community.createJournal.useMutation({ onSuccess: () => { void utils.community.feed.invalidate(); setTitle(""); setExcerpt(""); setDraft(""); setComposerOpen(false); toast("Journal published to your community", { icon: <Check size={14} /> }); }, onError: (error) => toast(error.message || "Could not publish journal") }); const announcementMutation = trpc.community.createAnnouncement.useMutation({ onSuccess: () => { setDraft(""); setComposerOpen(false); toast("Announcement shared with your followers", { icon: <Check size={14} /> }); }, onError: (error) => toast(error.message || "Could not publish announcement") }); const reportMutation = trpc.community.report.useMutation({ onSuccess: () => { setReportOpen(false); toast("Report submitted for review"); }, onError: (error) => toast(error.message || "Could not submit report") });
-  const feed = (feedQuery.data ?? []) as FeedItem[]; const profiles = (profilesQuery.data ?? []) as Profile[]; const loading = feedQuery.isLoading || profilesQuery.isLoading; const followingCount = profiles.filter((profile) => profile.following).length;
-  const emptyCopy = tab === "following" ? (isAuthenticated ? "Follow a writer and their new reflections will find you here." : "Sign in to build a feed from writers you follow.") : "Published journals from the Blossom community will appear here.";
-  return <Shell><main className="container community-page"><section className="community-intro"><div><p className="eyebrow eyebrow-coral"><Users size={14} /> The Blossom community</p><h1>A place to <em>belong.</em></h1><p>Stories are better when there are people to share them with.</p></div><button className="button button-primary" onClick={() => { if (!isAuthenticated) return startLogin(); setComposerOpen(true); }}><PenLine size={16} /> Share something</button></section><div className="community-layout"><div className="community-main"><div className="feed-tabs"><button className={tab === "following" ? "active" : ""} onClick={() => setTab("following")}>Following {followingCount > 0 && <small>{followingCount}</small>}</button><button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>Discover</button><span className="feed-tab-note">Literary, not noisy <Sparkles size={13} /></span></div>{composerOpen && <div className="composer-card"><div className="composer-top"><span className="mini-label">Create something</span><button onClick={() => setComposerOpen(false)}><X size={16} /></button></div><div className="composer-types"><button className={composerType === "journal" ? "selected" : ""} onClick={() => setComposerType("journal")}><Feather size={15} /> Journal</button><button className={composerType === "announcement" ? "selected" : ""} onClick={() => setComposerType("announcement")}><Send size={15} /> Announcement</button></div>{composerType === "journal" && <><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give your reflection a title" /><input value={excerpt} onChange={(event) => setExcerpt(event.target.value)} placeholder="A short introduction for your readers" /></>}<textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={4} placeholder={composerType === "journal" ? "Write from where you are..." : "Keep it light and useful for your readers..."} /><div className="composer-footer"><span><span className="status-dot" /> Protected publishing flow</span><button className="button button-primary" disabled={journalMutation.isPending || announcementMutation.isPending} onClick={() => { if (composerType === "journal") { if (!title.trim() || !excerpt.trim() || !draft.trim()) return toast("Add a title, introduction, and body"); journalMutation.mutate({ title, excerpt, body: draft, publish: true }); } else { if (!draft.trim()) return toast("Add a message before publishing"); announcementMutation.mutate({ body: draft, publish: true }); } }}>Publish <ArrowRight size={15} /></button></div></div>}{loading && <div className="community-empty"><Sparkles size={24} /><h3>Finding the latest words</h3><p>Loading the community feed...</p></div>}{!loading && feed.length === 0 && <div className="community-empty"><Users size={24} /><h3>{tab === "following" ? "Your circle is still growing" : "The community is just beginning"}</h3><p>{emptyCopy}</p><button className="button button-outline" onClick={() => tab === "following" ? setTab("discover") : setComposerOpen(true)}>{tab === "following" ? "Discover writers" : isAuthenticated ? "Share a journal" : "Sign in to write"}</button></div>}{feed.map((item) => <FeedCard key={item.id} item={item} onReport={(id) => { setReportId(id); setReportOpen(true); }} />)}{tab === "discover" && feed.length > 0 && <div className="recommendation-strip"><Sparkles size={18} /><div><span className="mini-label">Blossom recommends</span><p>Stories and reflections selected for your quiet moments.</p></div><Link href="/discover"><ArrowRight size={16} /></Link></div>}</div><aside className="community-aside"><div className="aside-card people-card"><div className="aside-heading"><div><span className="mini-label">People to discover</span><h3>Writers with something to say</h3></div><Compass size={17} /></div>{profiles.length === 0 && <p className="aside-empty">Writer profiles will appear as people publish on Blossom.</p>}{profiles.map((profile) => <div className="person-row" key={profile.id}><Link href={`/authors/${profile.id}`}><Avatar name={profile.name} /></Link><div><Link href={`/authors/${profile.id}`}><strong>{profile.name}</strong></Link><span>{profile.followers} followers</span></div><FollowButton profile={profile} onChanged={() => { void profilesQuery.refetch(); void feedQuery.refetch(); }} /></div>)}</div><div className="aside-card guideline-card"><Sparkles size={17} /><span className="mini-label">Our community</span><h3>Keep it kind. Keep it meaningful.</h3><p>Blossom is a place for honest, respectful, literary conversation.</p><Link href="/community-guidelines" className="arrow-link">Read the guidelines <ArrowRight size={14} /></Link></div></aside></div></main>{reportOpen && <ReportModal targetId={reportId ?? 0} onClose={() => setReportOpen(false)} onSubmit={(reason) => reportMutation.mutate({ targetType: "journal", targetId: reportId ?? 0, reason })} pending={reportMutation.isPending} />}</Shell>;
+  const { isAuthenticated } = useAuth();
+  const [tab, setTab] = useState<"following" | "discover">("discover");
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerType, setComposerType] = useState<"journal" | "announcement">(
+    "journal"
+  );
+  const [title, setTitle] = useState("");
+  const [excerpt, setExcerpt] = useState("");
+  const [draft, setDraft] = useState("");
+  const [reportId, setReportId] = useState<number | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const feedQuery = trpc.community.feed.useQuery({ mode: tab });
+  const profilesQuery = trpc.community.profiles.useQuery();
+  const utils = trpc.useUtils();
+  const journalMutation = trpc.community.createJournal.useMutation({
+    onSuccess: () => {
+      void utils.community.feed.invalidate();
+      setTitle("");
+      setExcerpt("");
+      setDraft("");
+      setComposerOpen(false);
+      toast("Journal published to your community", {
+        icon: <Check size={14} />,
+      });
+    },
+    onError: error => toast(error.message || "Could not publish journal"),
+  });
+  const announcementMutation = trpc.community.createAnnouncement.useMutation({
+    onSuccess: () => {
+      setDraft("");
+      setComposerOpen(false);
+      toast("Announcement shared with your followers", {
+        icon: <Check size={14} />,
+      });
+    },
+    onError: error => toast(error.message || "Could not publish announcement"),
+  });
+  const reportMutation = trpc.community.report.useMutation({
+    onSuccess: () => {
+      setReportOpen(false);
+      toast("Report submitted for review");
+    },
+    onError: error => toast(error.message || "Could not submit report"),
+  });
+  const feed = (feedQuery.data ?? []) as FeedItem[];
+  const profiles = (profilesQuery.data ?? []) as Profile[];
+  const loading = feedQuery.isLoading || profilesQuery.isLoading;
+  const followingCount = profiles.filter(profile => profile.following).length;
+  const emptyCopy =
+    tab === "following"
+      ? isAuthenticated
+        ? "Follow a writer and their new reflections will find you here."
+        : "Sign in to build a feed from writers you follow."
+      : "Published journals from the Blossom community will appear here.";
+  return (
+    <Shell>
+      <main className="container community-page">
+        <section className="community-intro">
+          <div>
+            <p className="eyebrow eyebrow-coral">
+              <Users size={14} /> The Blossom community
+            </p>
+            <h1>
+              A place to <em>belong.</em>
+            </h1>
+            <p>Stories are better when there are people to share them with.</p>
+          </div>
+          <button
+            className="button button-primary"
+            onClick={() => {
+              if (!isAuthenticated) return startLogin();
+              setComposerOpen(true);
+            }}
+          >
+            <PenLine size={16} /> Share something
+          </button>
+        </section>
+        <div className="community-layout">
+          <div className="community-main">
+            <div className="feed-tabs">
+              <button
+                className={tab === "following" ? "active" : ""}
+                onClick={() => setTab("following")}
+              >
+                Following{" "}
+                {followingCount > 0 && <small>{followingCount}</small>}
+              </button>
+              <button
+                className={tab === "discover" ? "active" : ""}
+                onClick={() => setTab("discover")}
+              >
+                Discover
+              </button>
+              <span className="feed-tab-note">
+                Literary, not noisy <Sparkles size={13} />
+              </span>
+            </div>
+            {composerOpen && (
+              <div className="composer-card">
+                <div className="composer-top">
+                  <span className="mini-label">Create something</span>
+                  <button onClick={() => setComposerOpen(false)}>
+                    <X size={16} />
+                  </button>
+                </div>
+                <div className="composer-types">
+                  <button
+                    className={composerType === "journal" ? "selected" : ""}
+                    onClick={() => setComposerType("journal")}
+                  >
+                    <Feather size={15} /> Journal
+                  </button>
+                  <button
+                    className={
+                      composerType === "announcement" ? "selected" : ""
+                    }
+                    onClick={() => setComposerType("announcement")}
+                  >
+                    <Send size={15} /> Announcement
+                  </button>
+                </div>
+                {composerType === "journal" && (
+                  <>
+                    <input
+                      value={title}
+                      onChange={event => setTitle(event.target.value)}
+                      placeholder="Give your reflection a title"
+                    />
+                    <input
+                      value={excerpt}
+                      onChange={event => setExcerpt(event.target.value)}
+                      placeholder="A short introduction for your readers"
+                    />
+                  </>
+                )}
+                <textarea
+                  value={draft}
+                  onChange={event => setDraft(event.target.value)}
+                  rows={4}
+                  placeholder={
+                    composerType === "journal"
+                      ? "Write from where you are..."
+                      : "Keep it light and useful for your readers..."
+                  }
+                />
+                <div className="composer-footer">
+                  <span>
+                    <span className="status-dot" /> Protected publishing flow
+                  </span>
+                  <button
+                    className="button button-primary"
+                    disabled={
+                      journalMutation.isPending ||
+                      announcementMutation.isPending
+                    }
+                    onClick={() => {
+                      if (composerType === "journal") {
+                        if (!title.trim() || !excerpt.trim() || !draft.trim())
+                          return toast("Add a title, introduction, and body");
+                        journalMutation.mutate({
+                          title,
+                          excerpt,
+                          body: draft,
+                          publish: true,
+                        });
+                      } else {
+                        if (!draft.trim())
+                          return toast("Add a message before publishing");
+                        announcementMutation.mutate({
+                          body: draft,
+                          publish: true,
+                        });
+                      }
+                    }}
+                  >
+                    Publish <ArrowRight size={15} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {loading && (
+              <div className="community-empty">
+                <Sparkles size={24} />
+                <h3>Finding the latest words</h3>
+                <p>Loading the community feed...</p>
+              </div>
+            )}
+            {!loading && feed.length === 0 && (
+              <div className="community-empty">
+                <Users size={24} />
+                <h3>
+                  {tab === "following"
+                    ? "Your circle is still growing"
+                    : "The community is just beginning"}
+                </h3>
+                <p>{emptyCopy}</p>
+                <button
+                  className="button button-outline"
+                  onClick={() =>
+                    tab === "following"
+                      ? setTab("discover")
+                      : setComposerOpen(true)
+                  }
+                >
+                  {tab === "following"
+                    ? "Discover writers"
+                    : isAuthenticated
+                      ? "Share a journal"
+                      : "Sign in to write"}
+                </button>
+              </div>
+            )}
+            {feed.map(item => (
+              <FeedCard
+                key={item.id}
+                item={item}
+                onReport={id => {
+                  setReportId(id);
+                  setReportOpen(true);
+                }}
+              />
+            ))}
+            {tab === "discover" && feed.length > 0 && (
+              <div className="recommendation-strip">
+                <Sparkles size={18} />
+                <div>
+                  <span className="mini-label">Blossom recommends</span>
+                  <p>
+                    Stories and reflections selected for your quiet moments.
+                  </p>
+                </div>
+                <Link href="/discover">
+                  <ArrowRight size={16} />
+                </Link>
+              </div>
+            )}
+          </div>
+          <aside className="community-aside">
+            <div className="aside-card people-card">
+              <div className="aside-heading">
+                <div>
+                  <span className="mini-label">People to discover</span>
+                  <h3>Writers with something to say</h3>
+                </div>
+                <Compass size={17} />
+              </div>
+              {profiles.length === 0 && (
+                <p className="aside-empty">
+                  Writer profiles will appear as people publish on Blossom.
+                </p>
+              )}
+              {profiles.map(profile => (
+                <div className="person-row" key={profile.id}>
+                  <Link href={`/authors/${profile.id}`}>
+                    <Avatar name={profile.name} />
+                  </Link>
+                  <div>
+                    <Link href={`/authors/${profile.id}`}>
+                      <strong>{profile.name}</strong>
+                    </Link>
+                    <span>{profile.followers} followers</span>
+                  </div>
+                  <FollowButton
+                    profile={profile}
+                    onChanged={() => {
+                      void profilesQuery.refetch();
+                      void feedQuery.refetch();
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="aside-card guideline-card">
+              <Sparkles size={17} />
+              <span className="mini-label">Our community</span>
+              <h3>Keep it kind. Keep it meaningful.</h3>
+              <p>
+                Blossom is a place for honest, respectful, literary
+                conversation.
+              </p>
+              <Link href="/community-guidelines" className="arrow-link">
+                Read the guidelines <ArrowRight size={14} />
+              </Link>
+            </div>
+          </aside>
+        </div>
+      </main>
+      {reportOpen && (
+        <ReportModal
+          targetId={reportId ?? 0}
+          onClose={() => setReportOpen(false)}
+          onSubmit={reason =>
+            reportMutation.mutate({
+              targetType: "journal",
+              targetId: reportId ?? 0,
+              reason,
+            })
+          }
+          pending={reportMutation.isPending}
+        />
+      )}
+    </Shell>
+  );
 }
-function ReportModal({ targetId, onClose, onSubmit, pending }: { targetId: number; onClose: () => void; onSubmit: (reason: "harassment" | "spam" | "inappropriate" | "hate" | "copyright" | "other") => void; pending: boolean }) { const reasons = ["harassment", "spam", "inappropriate", "hate", "copyright", "other"] as const; return <div className="community-modal-backdrop" onClick={onClose}><div className="report-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={onClose}><X size={17} /></button><span className="report-icon">!</span><h2>Report this content</h2><p>Help us keep Blossom safe and constructive.</p>{reasons.map((reason) => <button className="report-option" disabled={pending} onClick={() => onSubmit(reason)} key={reason}>{reason[0].toUpperCase() + reason.slice(1)}<ArrowRight size={14} /></button>)}</div></div>; }
+function ReportModal({
+  targetId,
+  onClose,
+  onSubmit,
+  pending,
+}: {
+  targetId: number;
+  onClose: () => void;
+  onSubmit: (
+    reason:
+      | "harassment"
+      | "spam"
+      | "inappropriate"
+      | "hate"
+      | "copyright"
+      | "other"
+  ) => void;
+  pending: boolean;
+}) {
+  const reasons = [
+    "harassment",
+    "spam",
+    "inappropriate",
+    "hate",
+    "copyright",
+    "other",
+  ] as const;
+  return (
+    <div className="community-modal-backdrop" onClick={onClose}>
+      <div className="report-modal" onClick={event => event.stopPropagation()}>
+        <button className="modal-close" onClick={onClose}>
+          <X size={17} />
+        </button>
+        <span className="report-icon">!</span>
+        <h2>Report this content</h2>
+        <p>Help us keep Blossom safe and constructive.</p>
+        {reasons.map(reason => (
+          <button
+            className="report-option"
+            disabled={pending}
+            onClick={() => onSubmit(reason)}
+            key={reason}
+          >
+            {reason[0].toUpperCase() + reason.slice(1)}
+            <ArrowRight size={14} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-export function AuthorPage() { const [, params] = useRoute("/authors/:slug"); const profileId = Number(params?.slug); const profileQuery = trpc.community.author.useQuery({ id: profileId }, { enabled: Number.isFinite(profileId) }); const profile = profileQuery.data; const profilesQuery = trpc.community.profiles.useQuery(); if (profileQuery.isLoading) return <Shell><main className="container page-main"><div className="community-empty"><Sparkles size={24} /><h3>Loading writer profile</h3></div></main></Shell>; if (!profile) return <Shell><main className="container page-main"><div className="community-empty"><Users size={24} /><h3>Writer not found</h3><Link href="/community" className="button button-outline">Back to community</Link></div></main></Shell>; const publicProfile: Profile = { id: profile.user.id, name: profile.user.name ?? "Blossom writer", role: profile.user.role === "admin" ? "Blossom creator" : "Reader · Story lover", followers: profile.followers, following: profile.following, latestJournal: profile.journals[0]?.title }; return <Shell><main className="container author-page"><Link href="/community" className="back-link"><ArrowLeft size={16} /> Back to community</Link><section className="author-hero-community"><Avatar name={publicProfile.name} large /><div><p className="eyebrow eyebrow-coral">{publicProfile.role}</p><h1>{publicProfile.name}</h1><p>{profile.user.bio || "Writer on Blossom Stories"}</p><div className="author-count"><strong>{profile.followers}</strong> followers <span>·</span> <strong>{profile.journals.length}</strong> published journals</div></div><FollowButton profile={publicProfile} onChanged={() => { void profilesQuery.refetch(); void profileQuery.refetch(); }} /></section><div className="author-tabs"><span className="active">Published work</span><span>Journal</span><span>About</span></div><section className="author-content-grid"><div><div className="author-bio-block"><span className="mini-label">About {publicProfile.name.split(" ")[0]}</span><p>{profile.user.bio || "A Blossom writer sharing stories, reflections, and the small truths that make faith feel close to home."}</p></div>{profile.stories.length > 0 && <><h2>Published stories</h2><div className="author-book-list">{profile.stories.map((story) => <Link href={`/book/${story.slug}`} className="author-book-row" key={story.id}><div className="author-book-cover" style={{ backgroundImage: `url(${story.coverUrl || fallbackCover})` }} /><div><span className="mini-label">{story.category}</span><h3>{story.title}</h3><p>{story.description}</p><span className="arrow-link">Read story <ArrowRight size={14} /></span></div></Link>)}</div></>}{profile.journals.length > 0 && <><h2>Published journals</h2><div className="author-book-list">{profile.journals.map((journal) => <Link href={`/journal/${journal.slug}`} className="author-book-row" key={journal.id}><div className="author-book-cover journal-cover"><Feather size={22} /></div><div><span className="mini-label">{journal.category || "Journal"}</span><h3>{journal.title}</h3><p>{journal.excerpt}</p><span className="arrow-link">Read journal <ArrowRight size={14} /></span></div></Link>)}</div></>}</div></section></main></Shell>; }
+export function AuthorPage() {
+  const [, params] = useRoute("/authors/:slug");
+  const profileId = Number(params?.slug);
+  const profileQuery = trpc.community.author.useQuery(
+    { id: profileId },
+    { enabled: Number.isFinite(profileId) }
+  );
+  const profile = profileQuery.data;
+  const profilesQuery = trpc.community.profiles.useQuery();
+  if (profileQuery.isLoading)
+    return (
+      <Shell>
+        <main className="container page-main">
+          <div className="community-empty">
+            <Sparkles size={24} />
+            <h3>Loading writer profile</h3>
+          </div>
+        </main>
+      </Shell>
+    );
+  if (!profile)
+    return (
+      <Shell>
+        <main className="container page-main">
+          <div className="community-empty">
+            <Users size={24} />
+            <h3>Writer not found</h3>
+            <Link href="/community" className="button button-outline">
+              Back to community
+            </Link>
+          </div>
+        </main>
+      </Shell>
+    );
+  const publicProfile: Profile = {
+    id: profile.user.id,
+    name: profile.user.name ?? "Blossom writer",
+    role:
+      profile.user.role === "admin"
+        ? "Blossom creator"
+        : "Reader · Story lover",
+    followers: profile.followers,
+    following: profile.following,
+    latestJournal: profile.journals[0]?.title,
+  };
+  return (
+    <Shell>
+      <main className="container author-page">
+        <Link href="/community" className="back-link">
+          <ArrowLeft size={16} /> Back to community
+        </Link>
+        <section className="author-hero-community">
+          <Avatar name={publicProfile.name} large />
+          <div>
+            <p className="eyebrow eyebrow-coral">{publicProfile.role}</p>
+            <h1>{publicProfile.name}</h1>
+            <p>{profile.user.bio || "Writer on Blossom Stories"}</p>
+            <div className="author-count">
+              <strong>{profile.followers}</strong> followers <span>·</span>{" "}
+              <strong>{profile.journals.length}</strong> published journals
+            </div>
+          </div>
+          <FollowButton
+            profile={publicProfile}
+            onChanged={() => {
+              void profilesQuery.refetch();
+              void profileQuery.refetch();
+            }}
+          />
+        </section>
+        <div className="author-tabs">
+          <span className="active">Published work</span>
+          <span>Journal</span>
+          <span>About</span>
+        </div>
+        <section className="author-content-grid">
+          <div>
+            <div className="author-bio-block">
+              <span className="mini-label">
+                About {publicProfile.name.split(" ")[0]}
+              </span>
+              <p>
+                {profile.user.bio ||
+                  "A Blossom writer sharing stories, reflections, and the small truths that make faith feel close to home."}
+              </p>
+            </div>
+            {profile.stories.length > 0 && (
+              <>
+                <h2>Published stories</h2>
+                <div className="author-book-list">
+                  {profile.stories.map(story => (
+                    <Link
+                      href={`/book/${story.slug}`}
+                      className="author-book-row"
+                      key={story.id}
+                    >
+                      <div
+                        className="author-book-cover"
+                        style={{
+                          backgroundImage: `url(${story.coverUrl || fallbackCover})`,
+                        }}
+                      />
+                      <div>
+                        <span className="mini-label">{story.category}</span>
+                        <h3>{story.title}</h3>
+                        <p>{story.description}</p>
+                        <span className="arrow-link">
+                          Read story <ArrowRight size={14} />
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
+            {profile.journals.length > 0 && (
+              <>
+                <h2>Published journals</h2>
+                <div className="author-book-list">
+                  {profile.journals.map(journal => (
+                    <Link
+                      href={`/journal/${journal.slug}`}
+                      className="author-book-row"
+                      key={journal.id}
+                    >
+                      <div className="author-book-cover journal-cover">
+                        <Feather size={22} />
+                      </div>
+                      <div>
+                        <span className="mini-label">
+                          {journal.category || "Journal"}
+                        </span>
+                        <h3>{journal.title}</h3>
+                        <p>{journal.excerpt}</p>
+                        <span className="arrow-link">
+                          Read journal <ArrowRight size={14} />
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      </main>
+    </Shell>
+  );
+}
 
-export function JournalPage() { const [, params] = useRoute("/journal/:slug"); const journalQuery = trpc.community.journalBySlug.useQuery({ slug: params?.slug ?? "" }, { enabled: Boolean(params?.slug) }); const journal = journalQuery.data; useEffect(() => { if (!journal) return setSocialMeta("Blossom Journal", "A reflection from the Blossom Stories community."); return setSocialMeta(journal.title, journal.excerpt); }, [journal]); if (journalQuery.isLoading) return <Shell><main className="journal-page"><div className="journal-reading"><p>Loading journal...</p></div></main></Shell>; if (!journal) return <Shell><main className="container page-main"><div className="community-empty"><Feather size={24} /><h3>Journal not found</h3><Link href="/community" className="button button-outline">Back to community</Link></div></main></Shell>; return <Shell><main className="journal-page"><div className="journal-reading"><Link href="/community" className="back-link"><ArrowLeft size={16} /> Back to community</Link><div className="journal-kicker"><Feather size={15} /> Journal</div><h1>{journal.title}</h1><div className="journal-byline"><Avatar name={journal.author.name} /><span>By <strong>{journal.author.name}</strong><small>Published {formatTime(journal.publishedAt ?? journal.createdAt)} · 6 min read</small></span></div><div className="journal-divider"><span>✦</span></div><p className="journal-lead">{journal.excerpt}</p>{journal.body.split(/\n+/).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}<div className="journal-actions"><button onClick={() => toast("Saved to your reading life", { icon: <Bookmark size={14} /> })}><Bookmark size={16} /> Save</button><button onClick={() => void sharePublicPage(journal.title, journal.excerpt)}><Share2 size={16} /> Share</button><button onClick={() => toast("Responses will be available when sign-in is configured")}><Heart size={16} /> Respond</button></div></div></main></Shell>; }
-function notificationLabel(type: string) { return ({ follow: "New follower", comment: "Comment", review: "Review", new_book: "New story", new_journal: "New journal", announcement: "Announcement", admin: "Blossom update" } as Record<string, string>)[type] ?? "Community update"; }
-function notificationDay(value: string | Date) { const date = new Date(value); const today = new Date(); const yesterday = new Date(); yesterday.setDate(today.getDate() - 1); if (date.toDateString() === today.toDateString()) return "Today"; if (date.toDateString() === yesterday.toDateString()) return "Yesterday"; return date.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); }
-export function Notifications() { const { isAuthenticated } = useAuth(); const query = trpc.community.notifications.useQuery(undefined, { enabled: isAuthenticated }); const utils = trpc.useUtils(); const markRead = trpc.community.markNotificationsRead.useMutation({ onSuccess: () => { void utils.community.notifications.invalidate(); toast("Notifications marked as read", { icon: <Check size={14} /> }); } }); const notifications = query.data ?? []; const unread = notifications.filter((item) => !item.readAt).length; const grouped = notifications.reduce<Record<string, typeof notifications>>((groups, item) => { const key = notificationDay(item.createdAt); (groups[key] ??= []).push(item); return groups; }, {}); return <Shell><main className="container page-main notifications-page"><div className="page-intro"><div><p className="eyebrow eyebrow-coral"><Bell size={14} /> Stay connected</p><h1>Your <em>notifications.</em></h1><p>Small signs that your stories are finding their people.</p></div>{isAuthenticated && notifications.length > 0 && <button className="button button-outline" disabled={!unread || markRead.isPending} onClick={() => markRead.mutate()}>{unread ? `Mark ${unread} as read` : "All caught up"} <Check size={15} /></button>}</div>{!isAuthenticated ? <div className="community-empty"><Bell size={24} /><h3>Sign in to see notifications</h3><p>Follow writers and publish journals to start building your community.</p><button className="button button-primary" onClick={() => startLogin()}>Sign in <ArrowRight size={15} /></button></div> : query.isLoading ? <div className="community-empty"><Sparkles size={24} /><h3>Checking your notifications</h3><p>Looking for new activity from the Blossom community.</p></div> : notifications.length === 0 ? <div className="community-empty"><Bell size={24} /><h3>Nothing new yet</h3><p>Your next follower, review, or journal update will appear here.</p><Link href="/community" className="button button-outline">Discover the community <ArrowRight size={15} /></Link></div> : <div className="notification-list">{Object.entries(grouped).map(([day, items]) => <section key={day} className="notification-group"><span className="notification-day">{day}</span>{items.map((item) => <article className={`notification-row ${item.readAt ? "is-read" : "is-unread"}`} key={item.id}><span className="notification-icon peach"><Bell size={15} /></span><div><span className="notification-type">{notificationLabel(item.type)}</span><p>{item.message}</p><span className="notification-time">{formatTime(item.createdAt)}</span></div>{!item.readAt && <span className="notification-unread-dot" aria-label="Unread" />}</article>)}</section>)}</div>}</main></Shell>; }
-export function CommunityGuidelines() { return <Shell><main className="container page-main"><div className="page-intro"><div><p className="eyebrow eyebrow-coral"><Sparkles size={14} /> Our community</p><h1>Keep it kind. Keep it <em>meaningful.</em></h1><p>Blossom is a quiet place for honest stories, thoughtful questions, and respectful conversation.</p></div></div><section className="detail-section"><h2>What belongs here</h2><p>Share original reflections, useful recommendations, and responses that help other readers feel seen. Disagree with ideas without diminishing the people who hold them.</p><h2>What does not</h2><p>We do not allow harassment, hate, threats, spam, plagiarism, explicit abuse, or content that targets people because of who they are. Repeated violations may result in content removal or account restrictions.</p><h2>How moderation works</h2><p>Reader comments and reviews may enter a pending review state before they appear publicly. You can report content from the community feed, and our moderators will review reports with care.</p><Link href="/community" className="button button-primary">Return to community <ArrowRight size={16} /></Link></section></main></Shell>; }
+export function JournalPage() {
+  const [, params] = useRoute("/journal/:slug");
+  const journalQuery = trpc.community.journalBySlug.useQuery(
+    { slug: params?.slug ?? "" },
+    { enabled: Boolean(params?.slug) }
+  );
+  const journal = journalQuery.data;
+  useEffect(() => {
+    if (!journal)
+      return setSocialMeta(
+        "Blossom Journal",
+        "A reflection from the Blossom Stories community."
+      );
+    return setSocialMeta(journal.title, journal.excerpt);
+  }, [journal]);
+  if (journalQuery.isLoading)
+    return (
+      <Shell>
+        <main className="journal-page">
+          <div className="journal-reading">
+            <p>Loading journal...</p>
+          </div>
+        </main>
+      </Shell>
+    );
+  if (!journal)
+    return (
+      <Shell>
+        <main className="container page-main">
+          <div className="community-empty">
+            <Feather size={24} />
+            <h3>Journal not found</h3>
+            <Link href="/community" className="button button-outline">
+              Back to community
+            </Link>
+          </div>
+        </main>
+      </Shell>
+    );
+  return (
+    <Shell>
+      <main className="journal-page">
+        <div className="journal-reading">
+          <Link href="/community" className="back-link">
+            <ArrowLeft size={16} /> Back to community
+          </Link>
+          <div className="journal-kicker">
+            <Feather size={15} /> Journal
+          </div>
+          <h1>{journal.title}</h1>
+          <div className="journal-byline">
+            <Avatar name={journal.author.name} />
+            <span>
+              By <strong>{journal.author.name}</strong>
+              <small>
+                Published {formatTime(journal.publishedAt ?? journal.createdAt)}{" "}
+                · 6 min read
+              </small>
+            </span>
+          </div>
+          <div className="journal-divider">
+            <span>✦</span>
+          </div>
+          <p className="journal-lead">{journal.excerpt}</p>
+          {journal.body.split(/\n+/).map(paragraph => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <div className="journal-actions">
+            <button
+              onClick={() =>
+                toast("Saved to your reading life", {
+                  icon: <Bookmark size={14} />,
+                })
+              }
+            >
+              <Bookmark size={16} /> Save
+            </button>
+            <button
+              onClick={() =>
+                void sharePublicPage(journal.title, journal.excerpt)
+              }
+            >
+              <Share2 size={16} /> Share
+            </button>
+            <button
+              onClick={() =>
+                toast("Responses will be available when sign-in is configured")
+              }
+            >
+              <Heart size={16} /> Respond
+            </button>
+          </div>
+        </div>
+      </main>
+    </Shell>
+  );
+}
+function notificationLabel(type: string) {
+  return (
+    (
+      {
+        follow: "New follower",
+        comment: "Comment",
+        review: "Review",
+        new_book: "New story",
+        new_journal: "New journal",
+        announcement: "Announcement",
+        admin: "Blossom update",
+      } as Record<string, string>
+    )[type] ?? "Community update"
+  );
+}
+function notificationDay(value: string | Date) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+export function Notifications() {
+  const { isAuthenticated } = useAuth();
+  const query = trpc.community.notifications.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+  const utils = trpc.useUtils();
+  const markRead = trpc.community.markNotificationsRead.useMutation({
+    onSuccess: () => {
+      void utils.community.notifications.invalidate();
+      toast("Notifications marked as read", { icon: <Check size={14} /> });
+    },
+  });
+  const notifications = query.data ?? [];
+  const unread = notifications.filter(item => !item.readAt).length;
+  const grouped = notifications.reduce<Record<string, typeof notifications>>(
+    (groups, item) => {
+      const key = notificationDay(item.createdAt);
+      (groups[key] ??= []).push(item);
+      return groups;
+    },
+    {}
+  );
+  return (
+    <Shell>
+      <main className="container page-main notifications-page">
+        <div className="page-intro">
+          <div>
+            <p className="eyebrow eyebrow-coral">
+              <Bell size={14} /> Stay connected
+            </p>
+            <h1>
+              Your <em>notifications.</em>
+            </h1>
+            <p>Small signs that your stories are finding their people.</p>
+          </div>
+          {isAuthenticated && notifications.length > 0 && (
+            <button
+              className="button button-outline"
+              disabled={!unread || markRead.isPending}
+              onClick={() => markRead.mutate()}
+            >
+              {unread ? `Mark ${unread} as read` : "All caught up"}{" "}
+              <Check size={15} />
+            </button>
+          )}
+        </div>
+        {!isAuthenticated ? (
+          <div className="community-empty">
+            <Bell size={24} />
+            <h3>Sign in to see notifications</h3>
+            <p>
+              Follow writers and publish journals to start building your
+              community.
+            </p>
+            <button
+              className="button button-primary"
+              onClick={() => startLogin()}
+            >
+              Sign in <ArrowRight size={15} />
+            </button>
+          </div>
+        ) : query.isLoading ? (
+          <div className="community-empty">
+            <Sparkles size={24} />
+            <h3>Checking your notifications</h3>
+            <p>Looking for new activity from the Blossom community.</p>
+          </div>
+        ) : notifications.length === 0 ? (
+          <div className="community-empty">
+            <Bell size={24} />
+            <h3>Nothing new yet</h3>
+            <p>
+              Your next follower, review, or journal update will appear here.
+            </p>
+            <Link href="/community" className="button button-outline">
+              Discover the community <ArrowRight size={15} />
+            </Link>
+          </div>
+        ) : (
+          <div className="notification-list">
+            {Object.entries(grouped).map(([day, items]) => (
+              <section key={day} className="notification-group">
+                <span className="notification-day">{day}</span>
+                {items.map(item => (
+                  <article
+                    className={`notification-row ${item.readAt ? "is-read" : "is-unread"}`}
+                    key={item.id}
+                  >
+                    <span className="notification-icon peach">
+                      <Bell size={15} />
+                    </span>
+                    <div>
+                      <span className="notification-type">
+                        {notificationLabel(item.type)}
+                      </span>
+                      <p>{item.message}</p>
+                      <span className="notification-time">
+                        {formatTime(item.createdAt)}
+                      </span>
+                    </div>
+                    {!item.readAt && (
+                      <span
+                        className="notification-unread-dot"
+                        aria-label="Unread"
+                      />
+                    )}
+                  </article>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+      </main>
+    </Shell>
+  );
+}
+export function CommunityGuidelines() {
+  return (
+    <Shell>
+      <main className="container page-main">
+        <div className="page-intro">
+          <div>
+            <p className="eyebrow eyebrow-coral">
+              <Sparkles size={14} /> Our community
+            </p>
+            <h1>
+              Keep it kind. Keep it <em>meaningful.</em>
+            </h1>
+            <p>
+              Blossom is a quiet place for honest stories, thoughtful questions,
+              and respectful conversation.
+            </p>
+          </div>
+        </div>
+        <section className="detail-section">
+          <h2>What belongs here</h2>
+          <p>
+            Share original reflections, useful recommendations, and responses
+            that help other readers feel seen. Disagree with ideas without
+            diminishing the people who hold them.
+          </p>
+          <h2>What does not</h2>
+          <p>
+            We do not allow harassment, hate, threats, spam, plagiarism,
+            explicit abuse, or content that targets people because of who they
+            are. Repeated violations may result in content removal or account
+            restrictions.
+          </p>
+          <h2>How moderation works</h2>
+          <p>
+            Reader comments and reviews may enter a pending review state before
+            they appear publicly. You can report content from the community
+            feed, and our moderators will review reports with care.
+          </p>
+          <Link href="/community" className="button button-primary">
+            Return to community <ArrowRight size={16} />
+          </Link>
+        </section>
+      </main>
+    </Shell>
+  );
+}

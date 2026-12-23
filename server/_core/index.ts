@@ -69,7 +69,7 @@ async function startServer() {
   });
 }
 
-startServer().catch((error) => {
+startServer().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
